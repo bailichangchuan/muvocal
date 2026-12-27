@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MuVocal</string>
+    <string name="media_channel_name">MuVocal 播放</string>
+    <string name="widget_label">MuVocal 歌词</string>
+    <string name="widget_action_prev">上一首</string>
+    <string name="widget_action_play">播放</string>
+    <string name="widget_action_pause">暂停</string>
+    <string name="widget_action_next">下一首</string>
+</resources>

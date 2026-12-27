@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 应用图标默认背景色（不使用白色底） -->
+    <color name="ic_launcher_background">#3482FF</color>
+    <color name="ic_launcher_bg_blue">#3482FF</color>
+    <color name="ic_launcher_bg_purple">#7C5CFF</color>
+    <color name="ic_launcher_bg_orange">#FF6900</color>
+    <color name="ic_launcher_bg_green">#34C759</color>
+    <color name="ic_launcher_bg_pink">#FF4D6D</color>
+    <color name="ic_launcher_bg_teal">#00A89D</color>
+    <color name="ic_launcher_bg_dark">#16181D</color>
+</resources>

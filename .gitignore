@@ -1,0 +1,28 @@
+# Gradle / Kotlin
+.gradle/
+.kotlin/
+build/
+**/build/
+
+# 本机配置：SDK 路径与酷狗签名盐（禁止提交）
+local.properties
+
+# 本地开发文档与证据截图（不公开）
+docs/
+.screenshots/
+
+# 构建产物
+dist/
+*.apk
+*.aab
+*.exe
+*.msi
+
+# 依赖与临时文件
+node_modules/
+package.json
+package-lock.json
+.idea/
+*.iml
+.DS_Store
+Thumbs.db

@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+
+    <!-- 深邃底图 -->
+    <path
+        android:fillColor="#FF12151B"
+        android:pathData="M0,0 H320 V180 H0 Z" />
+
+    <!-- 右侧澎湃蓝 / 小米橙氛围光斑 -->
+    <path
+        android:fillColor="#223482FF"
+        android:pathData="M232,0 C286,0 320,34 320,88 C320,142 286,180 232,180 C262,144 272,36 232,0 Z" />
+    <path
+        android:fillColor="#33FF6900"
+        android:pathData="M18,180 C12,152 28,134 54,134 C80,134 94,152 90,180 Z" />
+
+    <!-- 小米橙圆角徽标底 -->
+    <path
+        android:fillColor="#FFFF6900"
+        android:pathData="M30,62 C30,57 33,54 38,54 H76 C81,54 84,57 84,62 V114 C84,119 81,122 76,122 H38 C33,122 30,119 30,114 Z" />
+
+    <!-- 音符图标 -->
+    <group
+        android:scaleX="1.45"
+        android:scaleY="1.45"
+        android:translateX="37"
+        android:translateY="69">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M12,3v10.55A4,4 0,1 0,14 17V7h4V3h-6z" />
+    </group>
+
+    <!-- MuVocal 字样（纯路径绘制，兼容 VectorDrawable） -->
+    <!-- M -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M102,112 L102,78 L117,102 L132,78 L132,112" />
+    <!-- u -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M142,90 L142,104 Q142,112 151,112 Q160,112 160,104 L160,90 L160,112" />
+    <!-- V -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M170,78 L183,112 L196,78" />
+    <!-- o -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M216,90 C210,90 206,95 206,101 C206,107 210,112 216,112 C222,112 226,107 226,101 C226,95 222,90 216,90 Z" />
+    <!-- c -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M252,94 C249,91 246,90 243,90 C237,90 233,95 233,101 C233,107 237,112 243,112 C246,112 249,111 252,108" />
+    <!-- a -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="4.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M275,90 L275,112 M275,101 C275,94 270,90 265,90 C260,90 257,95 257,101 C257,107 260,112 265,112 C270,112 275,108 275,101" />
+    <!-- l -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M287,78 L287,112" />
+
+    <!-- 底部强调短线 -->
+    <path
+        android:fillColor="#FF3482FF"
+        android:pathData="M102,130 H156 C159,130 160,131.5 160,133 C160,134.5 159,136 156,136 H102 Z" />
+    <path
+        android:fillColor="#FFFF6900"
+        android:pathData="M166,130 H178 C181,130 182,131.5 182,133 C182,134.5 181,136 178,136 H166 Z" />
+</vector>
