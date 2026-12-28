@@ -27,6 +27,7 @@ MuVocal 是一款本地优先的音乐播放器，同时支持接入酷狗账号
 - 平板横竖屏多栏自适应、电视大屏模式（遥控器焦点导航）、墨水屏模式（自动识别、纯黑白高对比、整页翻页）
 - HyperOS 媒体通知歌词（通知栏 / 锁屏 / 超级岛），支持悬浮歌词兜底与桌面歌词小组件
 - 设置备份导出 / 导入（仅包含偏好设置，不含 Token、歌单与音频缓存）
+- 版本更新检查：启动时自动比对 GitHub Releases 最新版本（24 小时一次），发现新版本弹窗提醒；设置页「关于」可手动检查更新，支持「忽略此版本」
 
 ### Windows 桌面端
 - Compose Desktop 实现，与 Android 端保持一致的视觉风格与交互
@@ -66,6 +67,30 @@ MuVocal/
 - **Windows**：`MuVocal-windows-*-setup.exe`，双击安装即可，支持安装时选择目录，支持应用内卸载
 
 > Windows 安装包未做代码签名，SmartScreen 可能提示「未知发布者」，选择「仍要运行」即可。静默安装参数为 `/quiet`。
+
+## 版本维护与更新检查
+
+版本号统一由 **GitHub Releases** 维护，发版即发布新版本，无需额外维护版本清单文件。
+
+### 版本号约定
+
+| 平台 | Release tag | 安装包命名 | 本地版本号来源 |
+| --- | --- | --- | --- |
+| Android | `android-vX.Y.Z`（如 `android-v0.8.0`） | `MuVocal-android-X.Y.Z.apk` | `app/build.gradle.kts` 的 `versionCode` / `versionName` |
+| Windows | `windows-vX.Y.Z`（如 `windows-v1.1.0`） | `MuVocal-windows-X.Y.Z-setup.exe` | `desktop/build.gradle.kts` 的 `packageVersion` 与 `DesktopAppInfo.VERSION` |
+
+### 应用内检测逻辑
+
+- 公共实现位于 `shared/.../data/UpdateChecker.kt`：调用 GitHub 公开接口 `GET /repos/bailichangchuan/muvocal/releases`（不携带任何 Token），按平台 tag 前缀筛选非草稿、非预发布的 Release，取最高语义化版本与当前版本比较
+- 有新版本时弹窗展示版本号与 Release 说明，「前往下载」跳转对应平台安装包下载地址；「忽略此版本」会记录到本地设置，该版本不再自动弹窗（手动检查仍会提示）
+- 启动时自动检查，24 小时内最多自动检查一次；设置页「关于 → 检查更新」可随时手动检查
+- GitHub 未登录 API 限流为每小时 60 次（按 IP），应用已做自动检查限频
+
+### 发布新版本流程
+
+1. 修改版本号：Android 更新 `app/build.gradle.kts` 的 `versionCode` / `versionName`；Windows 同步更新 `desktop/build.gradle.kts` 的 `packageVersion` 与 `desktop/.../DesktopAppInfo.kt`
+2. 构建安装包：`./gradlew :app:assembleDebug` 与 `./gradlew :desktop:packageExe`
+3. 在 GitHub 创建 Release，tag 使用上表前缀格式，上传对应命名的安装包即可；应用端会在下一次检查时感知到新版本
 
 ## 从源码构建
 

@@ -17,6 +17,10 @@ import com.muvocal.app.data.SessionExpiredException
 import com.muvocal.app.data.SettingsBackupCodec
 import com.muvocal.app.data.SettingsSnapshot
 import com.muvocal.app.data.Song
+import com.muvocal.app.data.UpdateCheckResult
+import com.muvocal.app.data.UpdateChecker
+import com.muvocal.app.data.UpdateInfo
+import com.muvocal.app.data.UpdatePlatform
 import com.muvocal.app.playback.PlaybackService
 import com.muvocal.app.playback.PlaybackCoordinator
 import kotlinx.coroutines.Job
@@ -91,6 +95,9 @@ data class AppUiState(
     val eqEnabled: Boolean = false,
     val useStandardIdentity: Boolean = true,
     val settingsBackupBusy: Boolean = false,
+    val updateChecking: Boolean = false,
+    val updateInfo: UpdateInfo? = null,
+    val updateDialogVisible: Boolean = false,
 )
 
 class AppViewModel(application: Application) : AndroidViewModel(application) {
@@ -142,6 +149,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         viewModelScope.launch { runCatching { repository.warmUp() } }
+        viewModelScope.launch { maybeAutoCheckUpdate() }
         if (session.isLoggedIn) {
             loadLibrary()
         }
@@ -564,6 +572,82 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearInfoMessage() {
         _state.update { it.copy(infoMessage = null) }
+    }
+
+    private fun currentVersionName(): String =
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull().orEmpty().ifBlank { "0.0.0" }
+
+    /** 启动时自动检查更新：24 小时内最多自动检查一次，忽略过的版本不再自动弹窗。 */
+    private suspend fun maybeAutoCheckUpdate() {
+        val last = appSettings.lastUpdateCheckAt
+        val now = System.currentTimeMillis()
+        if (last in 1..now && now - last < UPDATE_AUTO_CHECK_INTERVAL_MS) return
+        checkUpdateInternal(manual = false)
+    }
+
+    /** 检查 GitHub Releases 上的最新版本；[manual] 为 true 时总是提示结果并弹窗。 */
+    fun checkUpdate(manual: Boolean = true) {
+        if (_state.value.updateChecking) return
+        viewModelScope.launch { checkUpdateInternal(manual) }
+    }
+
+    private suspend fun checkUpdateInternal(manual: Boolean) {
+        if (_state.value.updateChecking) return
+        _state.update { it.copy(updateChecking = true) }
+        val result = runCatching {
+            UpdateChecker(UpdatePlatform.ANDROID).check(currentVersionName())
+        }.getOrElse { UpdateCheckResult.Failed(it.message ?: "未知错误") }
+        appSettings.lastUpdateCheckAt = System.currentTimeMillis()
+        when (result) {
+            is UpdateCheckResult.Available -> {
+                val showDialog = manual || appSettings.skippedUpdateVersion != result.info.latestVersion
+                _state.update {
+                    it.copy(
+                        updateChecking = false,
+                        updateInfo = result.info,
+                        updateDialogVisible = showDialog,
+                    )
+                }
+            }
+            is UpdateCheckResult.UpToDate -> {
+                _state.update {
+                    it.copy(
+                        updateChecking = false,
+                        updateInfo = null,
+                        updateDialogVisible = false,
+                        infoMessage = if (manual) "当前已是最新版本" else it.infoMessage,
+                    )
+                }
+            }
+            is UpdateCheckResult.Failed -> {
+                _state.update {
+                    it.copy(
+                        updateChecking = false,
+                        infoMessage = if (manual) "检查更新失败：${result.message}" else it.infoMessage,
+                    )
+                }
+            }
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        _state.update { it.copy(updateDialogVisible = false) }
+    }
+
+    fun showUpdateDialog() {
+        if (_state.value.updateInfo == null) return
+        _state.update { it.copy(updateDialogVisible = true) }
+    }
+
+    fun skipUpdateVersion() {
+        _state.value.updateInfo?.let { appSettings.skippedUpdateVersion = it.latestVersion }
+        _state.update { it.copy(updateDialogVisible = false) }
+    }
+
+    private companion object {
+        const val UPDATE_AUTO_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000L
     }
 
     fun setTvModeManual(enabled: Boolean) {

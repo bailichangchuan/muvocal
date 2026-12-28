@@ -10,9 +10,14 @@ import com.muvocal.app.data.SessionExpiredException
 import com.muvocal.app.data.SettingsBackupCodec
 import com.muvocal.app.data.SettingsSnapshot
 import com.muvocal.app.data.Song
+import com.muvocal.app.data.UpdateCheckResult
+import com.muvocal.app.data.UpdateChecker
+import com.muvocal.app.data.UpdateInfo
+import com.muvocal.app.data.UpdatePlatform
 import com.muvocal.app.data.parseSidecarLyricText
 import com.muvocal.desktop.DesktopAppContainer
 import com.muvocal.desktop.data.AudioFileProbe
+import com.muvocal.desktop.data.DesktopAppInfo
 import com.muvocal.desktop.data.DesktopPaths
 import com.muvocal.desktop.playback.MediaControls
 import com.muvocal.desktop.playback.PlaybackCoordinator
@@ -108,6 +113,9 @@ data class AppUiState(
     val localFoldersText: String = "",
     val customCacheDir: String = "",
     val showFullPlayer: Boolean = false,
+    val updateChecking: Boolean = false,
+    val updateInfo: UpdateInfo? = null,
+    val updateDialogVisible: Boolean = false,
 ) {
     val localFolders: List<String>
         get() = localFoldersText.split(';', '\n').map { it.trim() }.filter { it.isNotEmpty() }
@@ -183,6 +191,7 @@ class DesktopAppViewModel(private val scope: CoroutineScope) {
             }
         }
         scope.launch { runCatching { repository.warmUp() } }
+        scope.launch { maybeAutoCheckUpdate() }
         refreshLyricCacheStats()
         if (session.isLoggedIn) {
             loadLibrary()
@@ -661,6 +670,73 @@ class DesktopAppViewModel(private val scope: CoroutineScope) {
         _state.update { it.copy(infoMessage = null) }
     }
 
+    /** 启动时自动检查更新：24 小时内最多自动检查一次，忽略过的版本不再自动弹窗。 */
+    private suspend fun maybeAutoCheckUpdate() {
+        val last = appSettings.lastUpdateCheckAt
+        val now = System.currentTimeMillis()
+        if (last in 1..now && now - last < UPDATE_AUTO_CHECK_INTERVAL_MS) return
+        checkUpdateInternal(manual = false)
+    }
+
+    /** 检查 GitHub Releases 上的最新版本；[manual] 为 true 时总是提示结果并弹窗。 */
+    fun checkUpdate(manual: Boolean = true) {
+        if (_state.value.updateChecking) return
+        scope.launch { checkUpdateInternal(manual) }
+    }
+
+    private suspend fun checkUpdateInternal(manual: Boolean) {
+        if (_state.value.updateChecking) return
+        _state.update { it.copy(updateChecking = true) }
+        val result = runCatching {
+            UpdateChecker(UpdatePlatform.WINDOWS).check(DesktopAppInfo.VERSION)
+        }.getOrElse { UpdateCheckResult.Failed(it.message ?: "未知错误") }
+        appSettings.lastUpdateCheckAt = System.currentTimeMillis()
+        when (result) {
+            is UpdateCheckResult.Available -> {
+                val showDialog = manual || appSettings.skippedUpdateVersion != result.info.latestVersion
+                _state.update {
+                    it.copy(
+                        updateChecking = false,
+                        updateInfo = result.info,
+                        updateDialogVisible = showDialog,
+                    )
+                }
+            }
+            is UpdateCheckResult.UpToDate -> {
+                _state.update {
+                    it.copy(
+                        updateChecking = false,
+                        updateInfo = null,
+                        updateDialogVisible = false,
+                        infoMessage = if (manual) "当前已是最新版本" else it.infoMessage,
+                    )
+                }
+            }
+            is UpdateCheckResult.Failed -> {
+                _state.update {
+                    it.copy(
+                        updateChecking = false,
+                        infoMessage = if (manual) "检查更新失败：${result.message}" else it.infoMessage,
+                    )
+                }
+            }
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        _state.update { it.copy(updateDialogVisible = false) }
+    }
+
+    fun showUpdateDialog() {
+        if (_state.value.updateInfo == null) return
+        _state.update { it.copy(updateDialogVisible = true) }
+    }
+
+    fun skipUpdateVersion() {
+        _state.value.updateInfo?.let { appSettings.skippedUpdateVersion = it.latestVersion }
+        _state.update { it.copy(updateDialogVisible = false) }
+    }
+
     fun dismissMessage() {
         _state.update { it.copy(message = null) }
     }
@@ -1072,5 +1148,6 @@ class DesktopAppViewModel(private val scope: CoroutineScope) {
     companion object {
         private const val SEARCH_PAGE_SIZE = 20
         private const val MAX_BACKUP_BYTES = 256L * 1024
+        private const val UPDATE_AUTO_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000L
     }
 }

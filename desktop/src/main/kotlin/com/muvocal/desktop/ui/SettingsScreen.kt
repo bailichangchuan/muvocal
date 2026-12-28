@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Slideshow
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
@@ -64,6 +65,7 @@ import com.muvocal.app.data.AUDIO_CACHE_MIN_MB
 import com.muvocal.desktop.DesktopAppContainer
 import com.muvocal.desktop.DesktopLifecycle
 import com.muvocal.desktop.Uninstaller
+import com.muvocal.desktop.data.DesktopAppInfo
 import com.muvocal.desktop.data.DesktopPaths
 import com.muvocal.desktop.playback.PlaybackCoordinator
 import java.io.File
@@ -526,12 +528,36 @@ fun SettingsScreen(viewModel: DesktopAppViewModel, state: AppUiState) {
         HyperSectionTitle("关于")
         Spacer(Modifier.height(8.dp))
         HyperCard(cornerRadius = 24.dp, contentPadding = PaddingValues(4.dp)) {
+            val updateInfo = state.updateInfo
+            HyperSettingRow(
+                icon = Icons.Default.SystemUpdate,
+                iconBg = HyperBlue.copy(alpha = 0.12f),
+                iconTint = HyperBlue,
+                title = "检查更新",
+                summary = when {
+                    state.updateChecking -> "正在检查 GitHub 最新版本…"
+                    updateInfo != null -> "发现新版本 v${updateInfo.latestVersion}（当前 v${updateInfo.currentVersion}）"
+                    else -> "从 GitHub Releases 获取最新版本"
+                },
+                trailing = {
+                    HyperPillButton(
+                        text = if (state.updateChecking) "检查中…" else "检查更新",
+                        primary = updateInfo != null,
+                        enabled = !state.updateChecking,
+                        onClick = {
+                            if (updateInfo != null) viewModel.showUpdateDialog()
+                            else viewModel.checkUpdate(manual = true)
+                        },
+                    )
+                },
+                showDivider = true,
+            )
             HyperSettingRow(
                 icon = Icons.Default.Info,
                 iconBg = HyperBlue.copy(alpha = 0.12f),
                 iconTint = HyperBlue,
                 title = "MuVocal Windows 桌面版",
-                summary = "v1.0.0\n${DesktopPaths.installDir.absolutePath}\n${DesktopPaths.dataRoot.absolutePath}",
+                summary = "v${DesktopAppInfo.VERSION}\n${DesktopPaths.installDir.absolutePath}\n${DesktopPaths.dataRoot.absolutePath}",
                 showDivider = true,
             )
             HyperSettingRow(

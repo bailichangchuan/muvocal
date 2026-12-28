@@ -64,6 +64,7 @@ import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Tv
@@ -1365,6 +1366,36 @@ fun SettingsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     HyperSectionTitle("关于")
                     HyperCard(contentPadding = PaddingValues(0.dp)) {
+                        val updateInfo = state.updateInfo
+                        HyperSettingRow(
+                            icon = Icons.Default.SystemUpdate,
+                            iconBg = HyperBlue,
+                            iconTint = Color.White,
+                            title = "检查更新",
+                            summary = when {
+                                state.updateChecking -> "正在检查 GitHub 最新版本…"
+                                updateInfo != null -> "发现新版本 v${updateInfo.latestVersion}（当前 v${updateInfo.currentVersion}）"
+                                else -> "从 GitHub Releases 获取最新版本"
+                            },
+                            trailing = {
+                                HyperPillButton(
+                                    text = if (state.updateChecking) "检查中…" else "检查更新",
+                                    onClick = {
+                                        if (updateInfo != null) viewModel.showUpdateDialog()
+                                        else viewModel.checkUpdate(manual = true)
+                                    },
+                                    primary = updateInfo != null,
+                                    enabled = !state.updateChecking,
+                                    tvFocus = tvMode,
+                                )
+                            },
+                            onClick = {
+                                if (updateInfo != null) viewModel.showUpdateDialog()
+                                else viewModel.checkUpdate(manual = true)
+                            },
+                            showDivider = true,
+                            tvFocus = tvMode,
+                        )
                         HyperSettingRow(
                             icon = Icons.Default.Info,
                             iconBg = HyperBlue,

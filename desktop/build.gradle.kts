@@ -86,7 +86,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "MuVocal"
-            packageVersion = "1.0.0"
+            packageVersion = "1.1.0"
             // 注意：jpackage 在中文 Windows 上按系统默认字符集读取 --argfile，描述含中文会导致 "Input length = 1" 失败
             description = "MuVocal Music Player for Windows"
             vendor = "MuVocal"

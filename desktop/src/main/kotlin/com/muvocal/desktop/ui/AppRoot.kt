@@ -12,13 +12,16 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -44,6 +47,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -58,6 +62,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -67,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.muvocal.app.data.Playlist
 import com.muvocal.app.data.Song
+import com.muvocal.app.data.UpdateInfo
 import com.muvocal.desktop.DesktopAppContainer
 import com.muvocal.desktop.data.DesktopPaths
 
@@ -122,8 +128,73 @@ fun MuVocalDesktopApp(viewModel: DesktopAppViewModel) {
                 hostState = snackbarHostState,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
             )
+            val updateInfo = state.updateInfo
+            if (state.updateDialogVisible && updateInfo != null) {
+                val uriHandler = LocalUriHandler.current
+                DesktopUpdateDialog(
+                    info = updateInfo,
+                    onUpdate = {
+                        viewModel.dismissUpdateDialog()
+                        runCatching { uriHandler.openUri(updateInfo.downloadUrl) }
+                    },
+                    onLater = { viewModel.dismissUpdateDialog() },
+                    onSkip = { viewModel.skipUpdateVersion() },
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun DesktopUpdateDialog(
+    info: UpdateInfo,
+    onUpdate: () -> Unit,
+    onLater: () -> Unit,
+    onSkip: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onLater,
+        shape = RoundedCornerShape(26.dp),
+        title = { Text("发现新版本 v${info.latestVersion}", fontWeight = FontWeight.SemiBold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "当前版本 v${info.currentVersion}，GitHub 最新版本 v${info.latestVersion}",
+                    fontSize = 12.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (info.releaseNotes.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .verticalScroll(rememberScrollState())
+                                .padding(12.dp),
+                        ) {
+                            Text(
+                                info.releaseNotes,
+                                fontSize = 12.5.sp,
+                                lineHeight = 18.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onUpdate) { Text("前往下载", fontWeight = FontWeight.SemiBold) }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onSkip) { Text("忽略此版本") }
+                TextButton(onClick = onLater) { Text("稍后") }
+            }
+        },
+    )
 }
 
 @Composable

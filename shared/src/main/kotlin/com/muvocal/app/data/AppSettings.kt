@@ -267,6 +267,16 @@ class AppSettings(
         get() = store.getBoolean(KEY_KUGOU_LITE_LOGIN_ENABLED, false)
         set(value) = store.putBoolean(KEY_KUGOU_LITE_LOGIN_ENABLED, value)
 
+    /** 上次自动检查 GitHub 更新的时间（毫秒），用于限制自动检查频率。 */
+    var lastUpdateCheckAt: Long
+        get() = store.getLong(KEY_UPDATE_LAST_CHECK_AT, 0L)
+        set(value) = store.putLong(KEY_UPDATE_LAST_CHECK_AT, value)
+
+    /** 用户选择忽略的版本号：该版本不再自动弹窗提醒（手动检查仍会提示）。 */
+    var skippedUpdateVersion: String
+        get() = store.getString(KEY_UPDATE_SKIPPED_VERSION, "") ?: ""
+        set(value) = store.putString(KEY_UPDATE_SKIPPED_VERSION, value)
+
     private companion object {
         const val KEY_QUALITY = "preferred_quality"
         const val KEY_LYRIC_OFFSET = "lyric_offset_ms"
@@ -308,5 +318,7 @@ class AppSettings(
         const val KEY_DESKTOP_SCREENSAVER_IDLE_MINUTES = "desktop_screensaver_idle_minutes"
         const val KEY_KUGOU_LOGIN_ENABLED = "kugou_login_enabled"
         const val KEY_KUGOU_LITE_LOGIN_ENABLED = "kugou_lite_login_enabled"
+        const val KEY_UPDATE_LAST_CHECK_AT = "update_last_check_at"
+        const val KEY_UPDATE_SKIPPED_VERSION = "update_skipped_version"
     }
 }
