@@ -98,6 +98,8 @@ data class AppUiState(
     val updateChecking: Boolean = false,
     val updateInfo: UpdateInfo? = null,
     val updateDialogVisible: Boolean = false,
+    /** 最近一次检查更新的结果反馈（已是最新版本 / 检查失败原因），显示在设置页「检查更新」行。 */
+    val updateFeedback: String? = null,
 )
 
 class AppViewModel(application: Application) : AndroidViewModel(application) {
@@ -595,7 +597,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun checkUpdateInternal(manual: Boolean) {
         if (_state.value.updateChecking) return
-        _state.update { it.copy(updateChecking = true) }
+        _state.update { it.copy(updateChecking = true, updateFeedback = null) }
         val result = runCatching {
             UpdateChecker(UpdatePlatform.ANDROID).check(currentVersionName())
         }.getOrElse { UpdateCheckResult.Failed(it.message ?: "未知错误") }
@@ -608,24 +610,29 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         updateChecking = false,
                         updateInfo = result.info,
                         updateDialogVisible = showDialog,
+                        updateFeedback = null,
                     )
                 }
             }
             is UpdateCheckResult.UpToDate -> {
+                val feedback = "当前已是最新版本（v${result.latestVersion ?: currentVersionName()}）"
                 _state.update {
                     it.copy(
                         updateChecking = false,
                         updateInfo = null,
                         updateDialogVisible = false,
-                        infoMessage = if (manual) "当前已是最新版本" else it.infoMessage,
+                        updateFeedback = feedback,
+                        infoMessage = if (manual) feedback else it.infoMessage,
                     )
                 }
             }
             is UpdateCheckResult.Failed -> {
+                val feedback = "检查更新失败：${result.message}"
                 _state.update {
                     it.copy(
                         updateChecking = false,
-                        infoMessage = if (manual) "检查更新失败：${result.message}" else it.infoMessage,
+                        updateFeedback = feedback,
+                        infoMessage = if (manual) feedback else it.infoMessage,
                     )
                 }
             }

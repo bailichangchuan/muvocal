@@ -144,6 +144,27 @@ fun TvDetailQuickSettings(
                     }
                 }
 
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    HyperPillButton(
+                        text = "立即进入屏保",
+                        icon = Icons.Default.PlayCircle,
+                        primary = true,
+                        tvFocus = true,
+                        onClick = onStartScreensaver,
+                        modifier = Modifier.weight(1f),
+                    )
+                    HyperPillButton(
+                        text = "完整设置页",
+                        icon = Icons.Default.Settings,
+                        tvFocus = true,
+                        onClick = onOpenFullSettings,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+
                 QuickSettingSectionLabel("歌词高亮样式")
                 HyperSegmentedControl(
                     options = listOf(
@@ -241,28 +262,6 @@ fun TvDetailQuickSettings(
                     onSelect = { viewModel.setTvScreensaverTimeoutMin(it as Int) },
                     tvFocus = true,
                 )
-
-                Spacer(Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    HyperPillButton(
-                        text = "立即进入屏保",
-                        icon = Icons.Default.PlayCircle,
-                        primary = true,
-                        tvFocus = true,
-                        onClick = onStartScreensaver,
-                        modifier = Modifier.weight(1f),
-                    )
-                    HyperPillButton(
-                        text = "完整设置页",
-                        icon = Icons.Default.Settings,
-                        tvFocus = true,
-                        onClick = onOpenFullSettings,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
             }
         }
     }

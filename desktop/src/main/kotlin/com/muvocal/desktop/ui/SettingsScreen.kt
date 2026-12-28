@@ -537,6 +537,7 @@ fun SettingsScreen(viewModel: DesktopAppViewModel, state: AppUiState) {
                 summary = when {
                     state.updateChecking -> "正在检查 GitHub 最新版本…"
                     updateInfo != null -> "发现新版本 v${updateInfo.latestVersion}（当前 v${updateInfo.currentVersion}）"
+                    state.updateFeedback != null -> state.updateFeedback
                     else -> "从 GitHub Releases 获取最新版本"
                 },
                 trailing = {

@@ -13,8 +13,8 @@ android {
         // 兼容 Android 11（API 30）墨水屏设备，如文石 Boox Leaf3
         minSdk = 30
         targetSdk = 35
-        versionCode = 8
-        versionName = "0.8.0"
+        versionCode = 10
+        versionName = "0.9.1"
     }
 
     buildTypes {

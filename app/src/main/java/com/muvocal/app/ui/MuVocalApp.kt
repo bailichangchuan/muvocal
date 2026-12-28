@@ -3010,6 +3010,7 @@ internal fun ArtistSearchEntry(
     artist: String,
     fontSize: TextUnit,
     tvFocus: Boolean = false,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val keyword = artist.trim()
@@ -3025,7 +3026,7 @@ internal fun ArtistSearchEntry(
             .clickable(enabled = keyword.isNotEmpty(), onClick = onClick)
     }
     Row(
-        modifier = Modifier
+        modifier = modifier
             .then(interactionModifier)
             .padding(horizontal = 12.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,

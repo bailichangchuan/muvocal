@@ -1659,6 +1659,11 @@ private fun TvCenterBox(
     }
 }
 
+/** 电视详情页左侧各行可聚焦控件，用于显式绑定同一行内左右键的顺序移动。 */
+private enum class TvDetailLeftControl {
+    BACK, ARTIST, SEEK, SHUFFLE, PREV, PLAY, NEXT, REPEAT, QUEUE, QUICK_SETTINGS,
+}
+
 /**
  * 电视全屏歌词页：左侧封面与播放控制，右侧大号歌词与队列切换。
  */
@@ -1680,13 +1685,20 @@ fun TvFullPlayerScreen(
     var rightPaneFocused by remember { mutableStateOf(false) }
     var rootHasFocus by remember { mutableStateOf(false) }
     var playButtonFocused by remember { mutableStateOf(false) }
-    var queueButtonFocused by remember { mutableStateOf(false) }
+    var focusedLeftControl by remember { mutableStateOf(TvDetailLeftControl.PLAY) }
     var userKeyNavStarted by remember { mutableStateOf(false) }
     var quickSettingsOpen by remember { mutableStateOf(false) }
     val playFocusRequester = remember { FocusRequester() }
     val queueToggleFocusRequester = remember { FocusRequester() }
     val queueItemFocusRequester = remember { FocusRequester() }
     val quickSettingsFocusRequester = remember { FocusRequester() }
+    val backFocusRequester = remember { FocusRequester() }
+    val artistFocusRequester = remember { FocusRequester() }
+    val seekFocusRequester = remember { FocusRequester() }
+    val shuffleFocusRequester = remember { FocusRequester() }
+    val prevFocusRequester = remember { FocusRequester() }
+    val nextFocusRequester = remember { FocusRequester() }
+    val repeatFocusRequester = remember { FocusRequester() }
     var focusQueueTick by remember { mutableIntStateOf(0) }
     var focusQueueButtonTick by remember { mutableIntStateOf(0) }
     var focusPlayTick by remember { mutableIntStateOf(0) }
@@ -1708,6 +1720,26 @@ fun TvFullPlayerScreen(
         viewModel.search()
         onBack()
         viewModel.setTab(MainTab.SEARCH)
+    }
+
+    fun requestLeftControl(control: TvDetailLeftControl) {
+        val requester = when (control) {
+            TvDetailLeftControl.BACK -> backFocusRequester
+            TvDetailLeftControl.ARTIST -> artistFocusRequester
+            TvDetailLeftControl.SEEK -> seekFocusRequester
+            TvDetailLeftControl.SHUFFLE -> shuffleFocusRequester
+            TvDetailLeftControl.PREV -> prevFocusRequester
+            TvDetailLeftControl.PLAY -> playFocusRequester
+            TvDetailLeftControl.NEXT -> nextFocusRequester
+            TvDetailLeftControl.REPEAT -> repeatFocusRequester
+            TvDetailLeftControl.QUEUE -> queueToggleFocusRequester
+            TvDetailLeftControl.QUICK_SETTINGS -> quickSettingsFocusRequester
+        }
+        runCatching { requester.requestFocus() }
+    }
+
+    fun focusRightPane() {
+        if (queueMode) focusQueueTick++ else focusLyricsTick++
     }
 
     DisposableEffect(onBack) {
@@ -1859,19 +1891,34 @@ fun TvFullPlayerScreen(
                             .weight(0.40f)
                             .fillMaxHeight()
                             .onPreviewKeyEvent { event ->
-                                if (event.key == Key.DirectionRight && !seeking) {
-                                    if (event.type == KeyEventType.KeyDown) {
-                                        when {
-                                            queueButtonFocused -> {
-                                                runCatching { quickSettingsFocusRequester.requestFocus() }
+                                if (seeking) return@onPreviewKeyEvent false
+                                when (event.key) {
+                                    Key.DirectionRight -> {
+                                        if (event.type == KeyEventType.KeyDown) {
+                                            when (focusedLeftControl) {
+                                                TvDetailLeftControl.SHUFFLE -> requestLeftControl(TvDetailLeftControl.PREV)
+                                                TvDetailLeftControl.PREV -> requestLeftControl(TvDetailLeftControl.PLAY)
+                                                TvDetailLeftControl.PLAY -> requestLeftControl(TvDetailLeftControl.NEXT)
+                                                TvDetailLeftControl.NEXT -> requestLeftControl(TvDetailLeftControl.REPEAT)
+                                                TvDetailLeftControl.QUEUE -> requestLeftControl(TvDetailLeftControl.QUICK_SETTINGS)
+                                                else -> focusRightPane()
                                             }
-                                            queueMode -> focusQueueTick++
-                                            else -> focusLyricsTick++
                                         }
+                                        true
                                     }
-                                    true
-                                } else {
-                                    false
+                                    Key.DirectionLeft -> {
+                                        if (event.type == KeyEventType.KeyDown) {
+                                            when (focusedLeftControl) {
+                                                TvDetailLeftControl.NEXT -> requestLeftControl(TvDetailLeftControl.PLAY)
+                                                TvDetailLeftControl.PLAY -> requestLeftControl(TvDetailLeftControl.PREV)
+                                                TvDetailLeftControl.PREV -> requestLeftControl(TvDetailLeftControl.SHUFFLE)
+                                                TvDetailLeftControl.QUICK_SETTINGS -> requestLeftControl(TvDetailLeftControl.QUEUE)
+                                                else -> Unit
+                                            }
+                                        }
+                                        true
+                                    }
+                                    else -> false
                                 }
                             }
                             .padding(end = 24.dp),
@@ -1904,6 +1951,11 @@ fun TvFullPlayerScreen(
                             artist = song.artist,
                             fontSize = 15.sp,
                             tvFocus = true,
+                            modifier = Modifier
+                                .focusRequester(artistFocusRequester)
+                                .onFocusChanged { focusState ->
+                                    if (focusState.isFocused) focusedLeftControl = TvDetailLeftControl.ARTIST
+                                },
                             onClick = { searchCurrentArtist() },
                         )
                         if (!playback.quality.isNullOrBlank() || playback.fromCache) {
@@ -1936,7 +1988,12 @@ fun TvFullPlayerScreen(
                             positionState = positionState,
                             onSeek = { targetMs -> PlaybackCoordinator.seekTo(context, targetMs) },
                             onEditingChanged = { editing -> seeking = editing },
-                            modifier = Modifier.fillMaxWidth(),
+                            focusRequester = seekFocusRequester,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onFocusChanged { focusState ->
+                                    if (focusState.isFocused) focusedLeftControl = TvDetailLeftControl.SEEK
+                                },
                         )
 
                         Spacer(Modifier.height(6.dp))
@@ -1952,6 +2009,11 @@ fun TvFullPlayerScreen(
                                 size = 46.dp,
                                 iconSize = 23.dp,
                                 tint = if (playback.shuffleEnabled) HyperBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .focusRequester(shuffleFocusRequester)
+                                    .onFocusChanged { focusState ->
+                                        if (focusState.isFocused) focusedLeftControl = TvDetailLeftControl.SHUFFLE
+                                    },
                             )
                             TvIconButton(
                                 icon = Icons.Default.SkipPrevious,
@@ -1959,9 +2021,17 @@ fun TvFullPlayerScreen(
                                 onClick = { PlaybackCoordinator.previous(context) },
                                 size = 50.dp,
                                 iconSize = 30.dp,
+                                modifier = Modifier
+                                    .focusRequester(prevFocusRequester)
+                                    .onFocusChanged { focusState ->
+                                        if (focusState.isFocused) focusedLeftControl = TvDetailLeftControl.PREV
+                                    },
                             )
                             Box(
-                                modifier = Modifier.onFocusEvent { focusState -> playButtonFocused = focusState.hasFocus },
+                                modifier = Modifier.onFocusEvent { focusState ->
+                                    playButtonFocused = focusState.hasFocus
+                                    if (focusState.hasFocus) focusedLeftControl = TvDetailLeftControl.PLAY
+                                },
                                 contentAlignment = Alignment.Center,
                             ) {
                             Box(
@@ -1998,6 +2068,11 @@ fun TvFullPlayerScreen(
                                 onClick = { PlaybackCoordinator.next(context) },
                                 size = 50.dp,
                                 iconSize = 30.dp,
+                                modifier = Modifier
+                                    .focusRequester(nextFocusRequester)
+                                    .onFocusChanged { focusState ->
+                                        if (focusState.isFocused) focusedLeftControl = TvDetailLeftControl.NEXT
+                                    },
                             )
                             TvIconButton(
                                 icon = if (playback.repeatMode == "one") Icons.Default.RepeatOne else Icons.Default.Repeat,
@@ -2006,6 +2081,11 @@ fun TvFullPlayerScreen(
                                 size = 46.dp,
                                 iconSize = 23.dp,
                                 tint = if (playback.repeatMode != "off") primaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .focusRequester(repeatFocusRequester)
+                                    .onFocusChanged { focusState ->
+                                        if (focusState.isFocused) focusedLeftControl = TvDetailLeftControl.REPEAT
+                                    },
                             )
                         }
 
@@ -2020,7 +2100,9 @@ fun TvFullPlayerScreen(
                             Row(
                                 modifier = Modifier
                                     .focusRequester(queueToggleFocusRequester)
-                                    .onFocusChanged { focusState -> queueButtonFocused = focusState.isFocused }
+                                    .onFocusChanged { focusState ->
+                                        if (focusState.isFocused) focusedLeftControl = TvDetailLeftControl.QUEUE
+                                    }
                                     .widthIn(min = 168.dp)
                                     .background(
                                         color = if (queueMode) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
@@ -2067,6 +2149,9 @@ fun TvFullPlayerScreen(
                             Row(
                                 modifier = Modifier
                                     .focusRequester(quickSettingsFocusRequester)
+                                    .onFocusChanged { focusState ->
+                                        if (focusState.isFocused) focusedLeftControl = TvDetailLeftControl.QUICK_SETTINGS
+                                    }
                                     .background(
                                         color = MaterialTheme.colorScheme.surface,
                                         shape = queueBtnShape,
@@ -2116,6 +2201,14 @@ fun TvFullPlayerScreen(
                         modifier = Modifier
                             .weight(0.60f)
                             .fillMaxHeight()
+                            .onPreviewKeyEvent { event ->
+                                if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionLeft) {
+                                    requestLeftControl(focusedLeftControl)
+                                    true
+                                } else {
+                                    false
+                                }
+                            }
                             .onFocusEvent { focusState ->
                                 rightPaneFocused = focusState.hasFocus
                             },
@@ -2258,6 +2351,10 @@ fun TvFullPlayerScreen(
                     )
                     .size(if (fullHeight) 36.dp else 40.dp)
                     .clip(RoundedCornerShape(14.dp))
+                    .focusRequester(backFocusRequester)
+                    .onFocusChanged { focusState ->
+                        if (focusState.isFocused) focusedLeftControl = TvDetailLeftControl.BACK
+                    }
                     .tvFocusable(
                         shape = RoundedCornerShape(14.dp),
                         onClick = onBack,
@@ -2304,6 +2401,7 @@ private fun TvDetailSeekBar(
     positionState: State<Long>,
     onSeek: (Long) -> Unit,
     onEditingChanged: (Boolean) -> Unit,
+    focusRequester: FocusRequester? = null,
     modifier: Modifier = Modifier,
 ) {
     TvHyperSeekBar(
@@ -2311,6 +2409,7 @@ private fun TvDetailSeekBar(
         durationMs = playback.durationMs,
         onSeek = onSeek,
         onEditingChanged = onEditingChanged,
+        focusRequester = focusRequester,
         modifier = modifier,
     )
 }

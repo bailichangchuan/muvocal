@@ -479,15 +479,16 @@ private fun ClassicVinylScene(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .safeDrawingPadding()
-                .padding(start = 48.dp, end = 48.dp, top = 24.dp, bottom = 116.dp),
+                .padding(start = 48.dp, end = 48.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // 左侧：圆形黑胶封面 + 渐入文字
+            // 左侧：圆形黑胶封面 + 渐入文字（保留安全区，避免系统栏遮挡）
             Column(
                 modifier = Modifier
                     .weight(0.36f)
-                    .fillMaxHeight(),
+                    .fillMaxHeight()
+                    .safeDrawingPadding()
+                    .padding(top = 24.dp, bottom = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
@@ -568,7 +569,7 @@ private fun ClassicVinylScene(
                 )
             }
 
-            // 右侧：整行窗口展示歌词，在可用高度内尽可能多地容纳完整歌词行
+            // 右侧：整行窗口展示歌词，占满整个屏幕高度，不为底部控制栏预留空间
             Column(
                 modifier = Modifier
                     .weight(0.64f)
