@@ -134,6 +134,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -170,7 +171,6 @@ import com.muvocal.app.lyrics.LyricLine
 import com.muvocal.app.lyrics.LyricWord
 import com.muvocal.app.playback.PlaybackCoordinator
 import com.muvocal.app.playback.PlaybackUiState
-import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -191,7 +191,8 @@ fun MuVocalApp(viewModel: AppViewModel = viewModel()) {
     val configuration = LocalConfiguration.current
     val snackbarHostState = remember { SnackbarHostState() }
     val tvMode = isTvDevice(context) || state.tvModeManual
-    val eink = LocalEinkMode.current
+    // 电视模式不使用墨水屏界面，避免历史墨水屏设置影响电视端
+    val eink = LocalEinkMode.current && !tvMode
 
     LaunchedEffect(tvMode) {
         tvModeEnabledForRemote = tvMode
@@ -359,10 +360,12 @@ fun MuVocalApp(viewModel: AppViewModel = viewModel()) {
                 }
 
                 tvMode -> {
-                    TvMainScreen(
-                        state = state,
-                        viewModel = viewModel,
-                    )
+                    CompositionLocalProvider(LocalEinkMode provides false) {
+                        TvMainScreen(
+                            state = state,
+                            viewModel = viewModel,
+                        )
+                    }
                 }
 
                 else -> {
@@ -410,10 +413,12 @@ fun MuVocalApp(viewModel: AppViewModel = viewModel()) {
                 color = MaterialTheme.colorScheme.background,
             ) {
                 if (tvMode) {
-                    TvFullPlayerScreen(
-                        onBack = { viewModel.setFullPlayer(false) },
-                        viewModel = viewModel,
-                    )
+                    CompositionLocalProvider(LocalEinkMode provides false) {
+                        TvFullPlayerScreen(
+                            onBack = { viewModel.setFullPlayer(false) },
+                            viewModel = viewModel,
+                        )
+                    }
                 } else {
                     FullPlayerScreen(
                         onBack = { viewModel.setFullPlayer(false) },
@@ -457,13 +462,15 @@ fun MuVocalApp(viewModel: AppViewModel = viewModel()) {
             exit = if (eink) ExitTransition.None else fadeOut(animationSpec = tween(durationMillis = 420)),
             modifier = Modifier.fillMaxSize(),
         ) {
-            TvScreensaverScreen(
-                accentColor = MaterialTheme.colorScheme.primary,
-                initialHighlightStyle = state.lyricHighlightStyle,
-                initialScene = state.screensaverScene,
-                onDismiss = { viewModel.setScreensaverVisible(false) },
-                onSceneChange = viewModel::setScreensaverScene,
-            )
+            CompositionLocalProvider(LocalEinkMode provides eink) {
+                TvScreensaverScreen(
+                    accentColor = MaterialTheme.colorScheme.primary,
+                    initialHighlightStyle = state.lyricHighlightStyle,
+                    initialScene = state.screensaverScene,
+                    onDismiss = { viewModel.setScreensaverVisible(false) },
+                    onSceneChange = viewModel::setScreensaverScene,
+                )
+            }
         }
     }
 }

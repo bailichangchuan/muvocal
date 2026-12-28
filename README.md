@@ -76,7 +76,7 @@ MuVocal/
 
 ### 配置本地签名参数
 
-酷狗请求签名所需的盐与 RSA 公钥不包含在仓库中，需要在项目根目录创建 `local.properties`：
+酷狗请求签名所需的盐与 RSA 公钥不包含在仓库中，需要在项目根目录创建 `local.properties`（该文件已被 `.gitignore` 忽略）：
 
 ```properties
 # Android SDK 路径（Android 构建必需）

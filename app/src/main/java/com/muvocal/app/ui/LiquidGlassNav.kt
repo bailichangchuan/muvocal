@@ -115,6 +115,7 @@ private fun LiquidGlassNavItem(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    showLabel: Boolean = true,
 ) {
     val colors = MaterialTheme.colorScheme
     val iconTint by animateColorAsState(
@@ -139,17 +140,19 @@ private fun LiquidGlassNavItem(
             imageVector = hyperNavIcon(destination),
             contentDescription = destination.label,
             tint = iconTint,
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(if (showLabel) 22.dp else 26.dp),
         )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = destination.label,
-            fontSize = 10.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = labelTint,
-        )
+        if (showLabel) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = destination.label,
+                fontSize = 10.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = labelTint,
+            )
+        }
     }
 }
 
@@ -288,6 +291,7 @@ fun LiquidGlassNavRail(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(itemHeight),
+                            showLabel = false,
                         )
                     }
                 }

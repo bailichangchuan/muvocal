@@ -32,9 +32,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -81,6 +78,8 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.AnnotatedString
@@ -90,6 +89,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -474,20 +474,19 @@ private fun ClassicVinylScene(
                 ),
         )
 
-        val coverDiameter = min(screenWidth.value * 0.27f, screenHeight.value * 0.53f).coerceIn(180f, 340f).dp
-        val lyricsMaxHeight = (screenHeight * 0.70f).coerceAtMost(480.dp)
+        val coverDiameter = min(screenWidth.value * 0.24f, screenHeight.value * 0.44f).coerceIn(150f, 290f).dp
 
         Row(
             modifier = Modifier
                 .fillMaxSize()
                 .safeDrawingPadding()
-                .padding(horizontal = 52.dp, vertical = 32.dp),
+                .padding(start = 48.dp, end = 48.dp, top = 24.dp, bottom = 116.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // 左侧：圆形黑胶封面 + 渐入文字
             Column(
                 modifier = Modifier
-                    .weight(0.40f)
+                    .weight(0.36f)
                     .fillMaxHeight(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
@@ -548,34 +547,34 @@ private fun ClassicVinylScene(
                     }
                 }
 
-                Spacer(Modifier.height(22.dp))
+                Spacer(Modifier.height(18.dp))
                 TvLetterRevealText(
                     text = song.name,
-                    fontSize = 34.sp,
+                    fontSize = 30.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.White,
                     accentColor = accentColor,
                     maxLines = 2,
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(8.dp))
                 TvLetterRevealText(
                     text = song.artist,
-                    fontSize = 21.sp,
+                    fontSize = 20.sp,
                     fontWeight = FontWeight.Medium,
                     color = lerpColor(accentColor, Color.White, 0.45f),
                     accentColor = accentColor,
-                    maxLines = 1,
+                    maxLines = 2,
                     cycleOffsetMs = 1_600L,
                 )
             }
 
-            // 右侧：多种歌词高亮展示
+            // 右侧：整行窗口展示歌词，在可用高度内尽可能多地容纳完整歌词行
             Column(
                 modifier = Modifier
-                    .weight(0.60f)
+                    .weight(0.64f)
                     .fillMaxHeight()
-                    .padding(start = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically),
+                    .padding(start = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Top),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -608,7 +607,7 @@ private fun ClassicVinylScene(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 220.dp),
+                            .weight(1f),
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         Text(
@@ -622,112 +621,109 @@ private fun ClassicVinylScene(
                         )
                     }
                 } else {
-                    val listState = rememberLazyListState()
-                    val currentIndex = playback.currentLineIndex
-                    LaunchedEffect(currentIndex, lyricLines.size) {
-                        if (currentIndex in lyricLines.indices) {
-                            listState.animateScrollToItem((currentIndex - 1).coerceAtLeast(0))
-                        }
-                    }
-
-                    LazyColumn(
-                        state = listState,
-                        userScrollEnabled = false,
+                    val activeIndex = playback.currentLineIndex.coerceIn(0, lyricLines.lastIndex)
+                    WholeLyricsWindow(
+                        lines = lyricLines,
+                        currentIndex = activeIndex,
+                        spacing = 10.dp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(lyricsMaxHeight),
-                        verticalArrangement = Arrangement.spacedBy(18.dp),
-                    ) {
-                        itemsIndexed(lyricLines, key = { index, line -> "$index-${line.startMs}" }) { index, line ->
-                            val active = index == currentIndex
-                            val distance = abs(index - currentIndex)
-                            val inactiveColor = Color.White.copy(
-                                alpha = when {
-                                    distance <= 1 -> 0.60f
-                                    distance == 2 -> 0.34f
-                                    else -> 0.20f
-                                },
-                            )
-                            val lineShape = RoundedCornerShape(22.dp)
-                            when {
-                                active && style == LyricHighlightStyles.PILL -> {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(lineShape)
-                                            .background(
-                                                Brush.horizontalGradient(
-                                                    listOf(
-                                                        accentColor.copy(alpha = 0.42f),
-                                                        accentColor.copy(alpha = 0.16f),
-                                                    ),
-                                                ),
-                                            )
-                                            .border(1.5.dp, accentColor.copy(alpha = 0.55f), lineShape)
-                                            .padding(horizontal = 26.dp, vertical = 14.dp),
-                                    ) {
-                                        Text(
-                                            text = line.text,
-                                            fontSize = 34.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color.White,
-                                            lineHeight = 46.sp,
-                                        )
-                                        if (!line.translation.isNullOrBlank()) {
-                                            Spacer(Modifier.height(6.dp))
-                                            Text(
-                                                text = line.translation.orEmpty(),
-                                                fontSize = 20.sp,
-                                                color = Color.White.copy(alpha = 0.80f),
-                                            )
-                                        }
-                                    }
-                                }
-                                active && style == LyricHighlightStyles.GLOW -> {
-                                    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-                                        Text(
-                                            text = line.text,
-                                            fontSize = 40.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color.White,
-                                            lineHeight = 52.sp,
-                                            style = LocalTextStyle.current.copy(
-                                                shadow = Shadow(
-                                                    color = accentColor,
-                                                    offset = Offset.Zero,
-                                                    blurRadius = 38f,
+                            .weight(1f),
+                    ) { index, line, active ->
+                        val distance = abs(index - activeIndex)
+                        val scale = screensaverLengthScale(line.text)
+                        val inactiveColor = Color.White.copy(
+                            alpha = when {
+                                distance <= 1 -> 0.62f
+                                distance == 2 -> 0.46f
+                                else -> 0.32f
+                            },
+                        )
+                        val lineShape = RoundedCornerShape(22.dp)
+                        when {
+                            active && style == LyricHighlightStyles.PILL -> {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(lineShape)
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                listOf(
+                                                    accentColor.copy(alpha = 0.42f),
+                                                    accentColor.copy(alpha = 0.16f),
                                                 ),
                                             ),
                                         )
-                                        if (!line.translation.isNullOrBlank()) {
-                                            Spacer(Modifier.height(6.dp))
-                                            Text(
-                                                text = line.translation.orEmpty(),
-                                                fontSize = 20.sp,
-                                                color = Color.White.copy(alpha = 0.78f),
-                                            )
-                                        }
-                                    }
-                                }
-                                active -> {
-                                    ScreensaverKaraokeLine(
-                                        line = line,
-                                        smoothPositionState = smoothPosState,
-                                        lyricOffsetMs = playback.lyricOffsetMs,
-                                        accentColor = accentColor,
+                                        .border(1.5.dp, accentColor.copy(alpha = 0.55f), lineShape)
+                                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                                ) {
+                                    Text(
+                                        text = line.text,
+                                        fontSize = 30.sp * scale,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
+                                        lineHeight = 42.sp * scale,
+                                        softWrap = true,
                                     )
-                                }
-                                else -> {
-                                    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)) {
+                                    if (!line.translation.isNullOrBlank()) {
+                                        Spacer(Modifier.height(4.dp))
                                         Text(
-                                            text = line.text,
-                                            fontSize = 24.sp,
-                                            fontWeight = FontWeight.Normal,
-                                            color = inactiveColor,
-                                            lineHeight = 33.sp,
+                                            text = line.translation.orEmpty(),
+                                            fontSize = 19.sp,
+                                            lineHeight = 26.sp,
+                                            color = Color.White.copy(alpha = 0.80f),
+                                            softWrap = true,
                                         )
                                     }
                                 }
+                            }
+                            active && style == LyricHighlightStyles.GLOW -> {
+                                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp)) {
+                                    Text(
+                                        text = line.text,
+                                        fontSize = 32.sp * scale,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
+                                        lineHeight = 44.sp * scale,
+                                        softWrap = true,
+                                        style = LocalTextStyle.current.copy(
+                                            shadow = Shadow(
+                                                color = accentColor,
+                                                offset = Offset.Zero,
+                                                blurRadius = 34f,
+                                            ),
+                                        ),
+                                    )
+                                    if (!line.translation.isNullOrBlank()) {
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            text = line.translation.orEmpty(),
+                                            fontSize = 19.sp,
+                                            lineHeight = 26.sp,
+                                            color = Color.White.copy(alpha = 0.78f),
+                                            softWrap = true,
+                                        )
+                                    }
+                                }
+                            }
+                            active -> {
+                                ScreensaverKaraokeLine(
+                                    line = line,
+                                    smoothPositionState = smoothPosState,
+                                    lyricOffsetMs = playback.lyricOffsetMs,
+                                    accentColor = accentColor,
+                                )
+                            }
+                            else -> {
+                                Text(
+                                    text = line.text,
+                                    fontSize = 20.sp * scale,
+                                    fontWeight = FontWeight.Normal,
+                                    color = inactiveColor,
+                                    lineHeight = 27.sp * scale,
+                                    softWrap = true,
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp),
+                                )
                             }
                         }
                     }
@@ -889,6 +885,87 @@ private fun ScreensaverProgressLine(
     }
 }
 
+/**
+ * 在固定高度内按实测行高贪心填充尽可能多的完整歌词行：
+ * 以当前句为中心向上下两侧平衡扩展，某侧到达边界或放不下时自动向另一侧补足，绝不放置半行。
+ */
+@Composable
+private fun WholeLyricsWindow(
+    lines: List<LyricLine>,
+    currentIndex: Int,
+    spacing: Dp,
+    modifier: Modifier = Modifier,
+    content: @Composable (index: Int, line: LyricLine, active: Boolean) -> Unit,
+) {
+    if (lines.isEmpty()) return
+    SubcomposeLayout(modifier = modifier) { constraints ->
+        val maxW = constraints.maxWidth
+        val maxH = constraints.maxHeight
+        val gapPx = spacing.roundToPx()
+        val active = currentIndex.coerceIn(0, lines.lastIndex)
+        val itemConstraints = Constraints(maxWidth = maxW)
+        val measuredCache = HashMap<Int, Placeable>()
+
+        fun measureAt(index: Int): Placeable = measuredCache.getOrPut(index) {
+            subcompose(index) { content(index, lines[index], index == active) }
+                .first()
+                .measure(itemConstraints)
+        }
+
+        val activeMeasured = measureAt(active)
+        val above = ArrayList<Placeable>()
+        val below = ArrayList<Placeable>()
+        var nextAbove = active - 1
+        var nextBelow = active + 1
+        var usedHeight = activeMeasured.height
+        var count = 1
+
+        while (count < 80) {
+            val aboveM = if (nextAbove >= 0) measureAt(nextAbove) else null
+            val belowM = if (nextBelow <= lines.lastIndex) measureAt(nextBelow) else null
+            val extraGap = gapPx
+            val canAbove = aboveM != null && usedHeight + extraGap + aboveM.height <= maxH
+            val canBelow = belowM != null && usedHeight + extraGap + belowM.height <= maxH
+            if (!canAbove && !canBelow) break
+            val chooseAbove = when {
+                !canBelow -> true
+                !canAbove -> false
+                else -> above.size <= below.size
+            }
+            if (chooseAbove) {
+                usedHeight += extraGap + aboveM!!.height
+                above.add(aboveM)
+                nextAbove--
+            } else {
+                usedHeight += extraGap + belowM!!.height
+                below.add(belowM)
+                nextBelow++
+            }
+            count++
+        }
+
+        val ordered = ArrayList<Placeable>(count)
+        for (i in above.size - 1 downTo 0) ordered.add(above[i])
+        ordered.add(activeMeasured)
+        ordered.addAll(below)
+
+        val itemsTotalHeight = ordered.sumOf { it.height }
+        val totalHeight = itemsTotalHeight + gapPx * (ordered.size - 1).coerceAtLeast(0)
+        val layoutHeight = if (constraints.hasBoundedHeight) maxH else totalHeight
+        val aboveHeightPx = above.sumOf { it.height } + gapPx * above.size
+        var topY = layoutHeight / 2 - (aboveHeightPx + activeMeasured.height / 2)
+        topY = topY.coerceIn(0, (layoutHeight - totalHeight).coerceAtLeast(0))
+
+        layout(maxW, layoutHeight) {
+            var y = topY
+            ordered.forEach { measurable ->
+                measurable.place(x = 0, y = y)
+                y += measurable.height + gapPx
+            }
+        }
+    }
+}
+
 @Composable
 private fun ScreensaverKaraokeLine(
     line: LyricLine,
@@ -896,21 +973,23 @@ private fun ScreensaverKaraokeLine(
     lyricOffsetMs: Long,
     accentColor: Color,
 ) {
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp)) {
         ScreensaverKaraokeText(
             line = line,
             smoothPositionState = smoothPositionState,
             lyricOffsetMs = lyricOffsetMs,
             accentColor = accentColor,
-            fontSize = 36.sp,
-            lineHeight = 50.sp,
+            fontSize = 32.sp,
+            lineHeight = 44.sp,
         )
         if (!line.translation.isNullOrBlank()) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
                 text = line.translation.orEmpty(),
-                fontSize = 20.sp,
+                fontSize = 19.sp,
+                lineHeight = 26.sp,
                 color = Color.White.copy(alpha = 0.72f),
+                softWrap = true,
             )
         }
     }

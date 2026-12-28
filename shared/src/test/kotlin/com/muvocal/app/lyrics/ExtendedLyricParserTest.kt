@@ -61,6 +61,15 @@ class ExtendedLyricParserTest {
     }
 
     @Test
+    fun wordTaggedLyrics_preserveStandaloneSpacesBetweenEnglishWords() {
+        val yrc = YrcParser.parse("[0,2000](0,400,0)Hello(400,200,0) (600,400,0)world")
+        assertEquals("Hello world", yrc.lines[0].text)
+
+        val lrc = LrcParser.parse("[00:01.00]<00:01.00>Hello<00:01.40> <00:01.60>world")
+        assertEquals("Hello world", lrc.lines[0].text)
+    }
+
+    @Test
     fun enhancedLrcA2_parsesWordTagsOffsetAndTranslationWithoutRegression() {
         val doc = LrcParser.parse(
             """

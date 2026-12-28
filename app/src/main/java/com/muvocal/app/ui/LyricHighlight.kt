@@ -156,7 +156,20 @@ fun buildLineProgressAnnotatedString(
     sheenColor: Color = lerpColor(sungColor, Color.White, 0.55f),
 ): AnnotatedString {
     if (words.isNotEmpty()) {
-        return buildKaraokeAnnotatedString(words, positionMs, sungColor, pendingColor, sheenColor)
+        if (words.joinToString("") { it.text } == lineText) {
+            return buildKaraokeAnnotatedString(words, positionMs, sungColor, pendingColor, sheenColor)
+        }
+        // 逐字词数据缺空格或字符与整行不一致时，以完整 lineText 为准，保证一个字符都不丢
+        return buildAlignedLineKaraokeString(
+            lineText = lineText,
+            lineStartMs = lineStartMs,
+            lineEndMs = lineEndMs,
+            words = words,
+            positionMs = positionMs,
+            sungColor = sungColor,
+            pendingColor = pendingColor,
+            sheenColor = sheenColor,
+        )
     }
     val duration = (lineEndMs - lineStartMs).coerceIn(1200L, 15_000L).toFloat()
     val charDur = if (lineText.isEmpty()) duration else duration / lineText.length.toFloat()
@@ -166,6 +179,111 @@ fun buildLineProgressAnnotatedString(
             val charStart = lineStartMs.toFloat() + index * charDur
             val color = karaokeCharColor(charStart, feather, positionMs, sungColor, pendingColor, sheenColor)
             withStyle(SpanStyle(color = color)) { append(lineText[index]) }
+        }
+    }
+}
+
+/**
+ * 卡拉 OK 字幕单字覆盖进度：高亮色只在该字自身演唱时长内完成填充，不做宽羽化串色与高光叠加。
+ */
+internal fun ktvCharFillFraction(charStartMs: Float, charDurationMs: Float, positionMs: Long): Float {
+    val dur = charDurationMs.coerceIn(40f, 600f)
+    val raw = ((positionMs - charStartMs) / dur).coerceIn(0f, 1f)
+    return raw * raw * (3f - 2f * raw)
+}
+
+/**
+ * 卡拉 OK 双行字幕的当前行填充文本：逐字平滑推进，输出字符严格等于完整 [lineText]。
+ */
+fun buildKtvWipeAnnotatedString(
+    lineText: String,
+    lineStartMs: Long,
+    lineEndMs: Long,
+    words: List<LyricWord>,
+    positionMs: Long,
+    sungColor: Color,
+    pendingColor: Color,
+): AnnotatedString {
+    if (lineText.isEmpty()) return AnnotatedString("")
+    val starts = FloatArray(lineText.length)
+    val durations = FloatArray(lineText.length)
+    if (words.isNotEmpty() && words.joinToString("") { it.text } == lineText) {
+        var offset = 0
+        for (word in words) {
+            val text = word.text
+            if (text.isEmpty()) continue
+            val charDur = word.durationMs.coerceAtLeast(1L).toFloat() / text.length.toFloat()
+            for (i in text.indices) {
+                val idx = offset + i
+                if (idx < lineText.length) {
+                    starts[idx] = word.startMs + i * charDur
+                    durations[idx] = charDur
+                }
+            }
+            offset += text.length
+        }
+    } else {
+        val duration = (lineEndMs - lineStartMs).coerceIn(1200L, 15_000L).toFloat()
+        val charDur = duration / lineText.length.toFloat()
+        for (i in lineText.indices) {
+            starts[i] = lineStartMs.toFloat() + i * charDur
+            durations[i] = charDur
+        }
+    }
+    return buildAnnotatedString {
+        for (i in lineText.indices) {
+            val fraction = ktvCharFillFraction(starts[i], durations[i], positionMs)
+            withStyle(SpanStyle(color = lerpColor(pendingColor, sungColor, fraction))) {
+                append(lineText[i])
+            }
+        }
+    }
+}
+
+private fun buildAlignedLineKaraokeString(
+    lineText: String,
+    lineStartMs: Long,
+    lineEndMs: Long,
+    words: List<LyricWord>,
+    positionMs: Long,
+    sungColor: Color,
+    pendingColor: Color,
+    sheenColor: Color,
+): AnnotatedString {
+    if (lineText.isEmpty()) return AnnotatedString("")
+    val fallbackDuration = (lineEndMs - lineStartMs).coerceIn(1200L, 15_000L).toFloat()
+    val charStarts = FloatArray(lineText.length) { index ->
+        lineStartMs.toFloat() + fallbackDuration * index / lineText.length.toFloat()
+    }
+    var searchFrom = 0
+    for (word in words) {
+        val token = word.text.trim()
+        if (token.isEmpty()) continue
+        val idx = lineText.indexOf(token, searchFrom).let { found ->
+            if (found >= 0) found else lineText.indexOf(token)
+        }
+        if (idx >= 0) {
+            val charDur = word.durationMs.coerceAtLeast(1L).toFloat() / token.length.toFloat()
+            for (i in idx until (idx + token.length).coerceAtMost(lineText.length)) {
+                charStarts[i] = word.startMs + (i - idx) * charDur
+            }
+            searchFrom = (idx + token.length).coerceAtMost(lineText.length)
+        }
+    }
+    val feather = (fallbackDuration / lineText.length.toFloat() * 1.8f).coerceIn(160f, 650f)
+    return buildAnnotatedString {
+        lineText.forEachIndexed { index, ch ->
+            val color = karaokeCharColor(
+                charStartMs = charStarts[index],
+                featherMs = feather,
+                positionMs = positionMs,
+                sungColor = sungColor,
+                pendingColor = pendingColor,
+                sheenColor = sheenColor,
+            )
+            withStyle(SpanStyle(color = color)) {
+                append(ch)
+            }
         }
     }
 }

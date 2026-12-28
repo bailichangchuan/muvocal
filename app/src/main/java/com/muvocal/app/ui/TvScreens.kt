@@ -78,9 +78,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -113,6 +115,7 @@ import com.muvocal.app.data.Playlist
 import com.muvocal.app.data.Song
 import com.muvocal.app.playback.PlaybackCoordinator
 import com.muvocal.app.playback.PlaybackUiState
+import kotlinx.coroutines.launch
 
 /**
  * 小米电视 / 大屏遥控主界面：左侧固定导航栏 + 右侧宽屏内容区 + 底部悬浮播放条。
@@ -133,7 +136,6 @@ fun TvMainScreen(
     val historyFocusRequester = remember { FocusRequester() }
     val localFocusRequester = remember { FocusRequester() }
     val settingsFocusRequester = remember { FocusRequester() }
-    val contentKey = TvContentKey(state.tab, state.libraryTab, state.selectedPlaylist)
     val pageIdentity = TvPageIdentity(
         tab = state.tab,
         libraryTab = state.libraryTab,
@@ -150,20 +152,15 @@ fun TvMainScreen(
     }
 
     var navHasFocus by remember { mutableStateOf(false) }
-    var rightContentFocused by remember { mutableStateOf(false) }
-    var focusRightTick by remember { mutableIntStateOf(0) }
     var lastPageIdentity by remember { mutableStateOf<TvPageIdentity?>(null) }
+    val scope = rememberCoroutineScope()
 
-    // 显式把焦点移入右侧当前页面，避免依赖 Compose 默认几何遍历在网格/动画容器下失效
-    LaunchedEffect(focusRightTick) {
-        if (focusRightTick <= 0) return@LaunchedEffect
-        var attempts = 0
-        while (attempts < 20) {
-            val requested = runCatching { pageFocusRequester.requestFocus() }.isSuccess
-            kotlinx.coroutines.delay(70)
-            attempts++
-            if (requested && rightContentFocused) return@LaunchedEffect
-            if (requested && navHasFocus) return@LaunchedEffect
+    fun requestPageFocus() {
+        scope.launch {
+            repeat(4) {
+                if (runCatching { pageFocusRequester.requestFocus() }.isSuccess) return@launch
+                kotlinx.coroutines.delay(16)
+            }
         }
     }
 
@@ -172,7 +169,10 @@ fun TvMainScreen(
         val previous = lastPageIdentity
         lastPageIdentity = pageIdentity
         if (previous != null && previous != pageIdentity && !navHasFocus) {
-            focusRightTick++
+            repeat(4) {
+                if (runCatching { pageFocusRequester.requestFocus() }.isSuccess) return@LaunchedEffect
+                kotlinx.coroutines.delay(16)
+            }
         }
     }
 
@@ -187,7 +187,7 @@ fun TvMainScreen(
                     .onFocusEvent { focusState -> navHasFocus = focusState.hasFocus }
                     .onPreviewKeyEvent { event ->
                         if (event.key == Key.DirectionRight && event.type == KeyEventType.KeyDown) {
-                            focusRightTick++
+                            requestPageFocus()
                             true
                         } else {
                             false
@@ -226,29 +226,16 @@ fun TvMainScreen(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth()
-                        .onFocusEvent { focusState -> rightContentFocused = focusState.hasFocus },
+                        .fillMaxWidth(),
                 ) {
-                    val eink = LocalEinkMode.current
-                    AnimatedContent(
-                        targetState = contentKey,
-                        transitionSpec = {
-                            if (eink) {
-                                EnterTransition.None togetherWith ExitTransition.None
-                            } else {
-                                fadeIn(animationSpec = tween(durationMillis = 180)) togetherWith
-                                    fadeOut(animationSpec = tween(durationMillis = 140))
-                            }
-                        },
-                        label = "tv_main_content_switch",
-                    ) { page ->
-                        val pagePlaylist = page.playlist
+                    // 电视端直接切换页面，避免整页淡入淡出造成切换延迟与重复组合
+                    key(pageIdentity) {
                         when {
-                            page.tab == MainTab.SETTINGS -> SettingsScreen(
+                            state.tab == MainTab.SETTINGS -> SettingsScreen(
                                 viewModel = viewModel,
                                 initialFocusRequester = settingsFocusRequester,
                             )
-                            page.tab == MainTab.SEARCH -> TvSearchScreen(
+                            state.tab == MainTab.SEARCH -> TvSearchScreen(
                                 state = state,
                                 viewModel = viewModel,
                                 currentSongId = currentSongId,
@@ -257,21 +244,21 @@ fun TvMainScreen(
                                     runCatching { navSelectedFocusRequester.requestFocus() }
                                 },
                             )
-                            page.libraryTab == LibraryTab.PLAYLISTS && pagePlaylist != null -> {
+                            state.libraryTab == LibraryTab.PLAYLISTS && state.selectedPlaylist != null -> {
                                 TvPlaylistDetailScreen(
                                     state = state,
-                                    playlist = pagePlaylist,
+                                    playlist = state.selectedPlaylist,
                                     viewModel = viewModel,
                                     currentSongId = currentSongId,
                                     initialFocusRequester = detailFocusRequester,
                                 )
                             }
-                            page.libraryTab == LibraryTab.PLAYLISTS -> TvPlaylistGridScreen(
+                            state.libraryTab == LibraryTab.PLAYLISTS -> TvPlaylistGridScreen(
                                 state = state,
                                 viewModel = viewModel,
                                 initialFocusRequester = gridFocusRequester,
                             )
-                            page.libraryTab == LibraryTab.HISTORY -> TvSongCollectionScreen(
+                            state.libraryTab == LibraryTab.HISTORY -> TvSongCollectionScreen(
                                 title = "最近播放",
                                 subtitle = "${state.history.size} 首歌曲",
                                 songs = state.history,
@@ -300,12 +287,6 @@ fun TvMainScreen(
     }
 }
 
-private data class TvContentKey(
-    val tab: MainTab,
-    val libraryTab: LibraryTab,
-    val playlist: Playlist?,
-)
-
 private data class TvPageIdentity(
     val tab: MainTab,
     val libraryTab: LibraryTab,
@@ -319,16 +300,15 @@ private fun TvSideNavigation(
     onSelect: (HyperNavDestination) -> Unit,
     selectedFocusRequester: FocusRequester? = null,
 ) {
-    val fallbackSelectedRequester = remember { FocusRequester() }
-    val initialFocusRequester = selectedFocusRequester ?: fallbackSelectedRequester
-    var selectedFocused by remember { mutableStateOf(false) }
+    val itemFocusRequesters = remember {
+        HyperNavDestination.entries.map { FocusRequester() }
+    }
+    val selectedIndex = HyperNavDestination.entries.indexOf(selected)
+    val initialFocusRequester = selectedFocusRequester ?: itemFocusRequesters[selectedIndex]
 
     LaunchedEffect(Unit) {
-        repeat(12) {
-            if (selectedFocused) return@LaunchedEffect
-            runCatching { initialFocusRequester.requestFocus() }
-            kotlinx.coroutines.delay(80)
-        }
+        kotlinx.coroutines.delay(30)
+        runCatching { initialFocusRequester.requestFocus() }
     }
 
     Surface(
@@ -380,18 +360,20 @@ private fun TvSideNavigation(
 
             Spacer(Modifier.height(26.dp))
 
-            val fallbackFocusRequester = remember { FocusRequester() }
-            HyperNavDestination.entries.forEach { destination ->
+            HyperNavDestination.entries.forEachIndexed { index, destination ->
                 val isSelected = destination == selected
                 val itemShape = RoundedCornerShape(16.dp)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 4.dp)
-                        .focusRequester(if (isSelected) initialFocusRequester else fallbackFocusRequester)
-                        .onFocusChanged { focusState ->
-                            if (isSelected) selectedFocused = focusState.isFocused
-                        }
+                        .focusRequester(
+                            if (isSelected && selectedFocusRequester != null) {
+                                selectedFocusRequester
+                            } else {
+                                itemFocusRequesters[index]
+                            },
+                        )
                         .background(
                             color = if (isSelected) {
                                 MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
@@ -769,10 +751,10 @@ private fun TvPlaylistDetailScreen(
     LaunchedEffect(state.loadingTracks, state.playlistTracks.isNotEmpty()) {
         if (initialFocusRequester == null) return@LaunchedEffect
         if (state.loadingTracks || state.playlistTracks.isEmpty()) return@LaunchedEffect
-        repeat(10) {
+        repeat(4) {
             if (!backButtonFocused) return@LaunchedEffect
-            runCatching { initialFocusRequester.requestFocus() }
-            kotlinx.coroutines.delay(60)
+            if (runCatching { initialFocusRequester.requestFocus() }.isSuccess) return@LaunchedEffect
+            kotlinx.coroutines.delay(16)
         }
     }
 
@@ -1741,8 +1723,7 @@ fun TvFullPlayerScreen(
 
     val rootView = androidx.compose.ui.platform.LocalView.current
     LaunchedEffect(focusPlayTick) {
-        var attempts = 0
-        while (attempts < 40) {
+        repeat(8) {
             if (userKeyNavStarted && rootHasFocus) return@LaunchedEffect
             if (!rootView.hasFocus()) {
                 runCatching {
@@ -1751,11 +1732,11 @@ fun TvFullPlayerScreen(
                 }
             }
             runCatching { playFocusRequester.requestFocus() }
-            kotlinx.coroutines.delay(150)
-            attempts++
             if (playButtonFocused) {
-                kotlinx.coroutines.delay(200)
+                kotlinx.coroutines.delay(60)
                 if (playButtonFocused || (userKeyNavStarted && rootHasFocus)) return@LaunchedEffect
+            } else {
+                kotlinx.coroutines.delay(30)
             }
         }
     }
@@ -1764,29 +1745,30 @@ fun TvFullPlayerScreen(
         if (focusQueueTick > 0 && playback.queue.isNotEmpty()) {
             val anchor = playback.index.coerceIn(0, playback.queue.lastIndex)
             runCatching { queueListState.scrollToItem(anchor) }
-            repeat(20) {
-                kotlinx.coroutines.delay(90)
+            repeat(8) {
                 val ok = runCatching { queueItemFocusRequester.requestFocus() }.isSuccess
                 if (ok) return@LaunchedEffect
+                kotlinx.coroutines.delay(20)
             }
         }
     }
 
     LaunchedEffect(focusQueueButtonTick) {
         if (focusQueueButtonTick > 0) {
-            repeat(15) {
-                kotlinx.coroutines.delay(80)
+            repeat(6) {
                 val ok = runCatching { queueToggleFocusRequester.requestFocus() }.isSuccess
                 if (ok) return@LaunchedEffect
+                kotlinx.coroutines.delay(20)
             }
         }
     }
 
     LaunchedEffect(focusQuickSettingsBtnTick) {
         if (focusQuickSettingsBtnTick > 0) {
-            repeat(20) {
-                runCatching { quickSettingsFocusRequester.requestFocus() }
-                kotlinx.coroutines.delay(70)
+            repeat(6) {
+                val ok = runCatching { quickSettingsFocusRequester.requestFocus() }.isSuccess
+                if (ok) return@LaunchedEffect
+                kotlinx.coroutines.delay(20)
             }
         }
     }

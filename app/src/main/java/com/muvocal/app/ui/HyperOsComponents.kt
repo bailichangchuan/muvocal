@@ -90,6 +90,9 @@ import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import java.util.Locale
 
+@Volatile
+var lastUserActivityAtMs: Long = System.currentTimeMillis()
+
 val HyperGreen = Color(0xFF34C759)
 val HyperPurple = Color(0xFF7C5CFF)
 val HyperTeal = Color(0xFF00A89D)
@@ -124,9 +127,6 @@ var tvMenuKeyAction: (() -> Boolean)? = null
 var tvSettingsKeyAction: (() -> Boolean)? = null
 var tvFullPlayerMenuAction: (() -> Boolean)? = null
 var detailQuickSettingsOpenForRemote by mutableStateOf(false)
-
-@Volatile
-var lastUserActivityAtMs: Long = System.currentTimeMillis()
 
 /**
  * 判断当前设备是否为电视（Android TV / 小米电视 / Leanback 设备）。
@@ -243,6 +243,7 @@ fun HyperSettingRow(
     onClick: (() -> Unit)? = null,
     showDivider: Boolean = false,
     tvFocus: Boolean = false,
+    focusRequester: FocusRequester? = null,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
@@ -264,6 +265,7 @@ fun HyperSettingRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = if (tvFocus) 6.dp else 0.dp)
+                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .then(rowInteractionModifier)
                 .padding(
                     horizontal = if (tvFocus) 10.dp else 16.dp,
@@ -398,6 +400,7 @@ fun HyperSegmentedControl(
     onSelect: (Any) -> Unit,
     modifier: Modifier = Modifier,
     tvFocus: Boolean = false,
+    focusRequester: FocusRequester? = null,
 ) {
     val selectedBg = MaterialTheme.colorScheme.primaryContainer
     Surface(
@@ -412,7 +415,7 @@ fun HyperSegmentedControl(
             modifier = Modifier.padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            options.forEach { (label, value) ->
+            options.forEachIndexed { index, (label, value) ->
                 val isSelected = value == selected
                 val itemShape = RoundedCornerShape(11.dp)
                 val interactionModifier: Modifier = if (tvFocus) {
@@ -431,6 +434,13 @@ fun HyperSegmentedControl(
                         .weight(1f)
                         .clip(itemShape)
                         .background(if (isSelected) selectedBg else Color.Transparent)
+                        .then(
+                            if (index == 0 && focusRequester != null) {
+                                Modifier.focusRequester(focusRequester)
+                            } else {
+                                Modifier
+                            },
+                        )
                         .then(interactionModifier)
                         .padding(horizontal = 6.dp, vertical = 9.dp),
                     contentAlignment = Alignment.Center,
@@ -733,25 +743,31 @@ fun resolveHyperNav(state: AppUiState): HyperNavDestination = when (state.tab) {
 }
 
 fun selectHyperNav(viewModel: AppViewModel, destination: HyperNavDestination) {
+    val current = viewModel.state.value
     when (destination) {
         HyperNavDestination.PLAYLISTS -> {
-            val current = viewModel.state.value
             if (current.tab == MainTab.LIBRARY && current.libraryTab == LibraryTab.PLAYLISTS) {
-                viewModel.closePlaylist()
+                if (current.selectedPlaylist != null) viewModel.closePlaylist()
+            } else {
+                viewModel.openPlaylists()
             }
-            viewModel.setLibraryTab(LibraryTab.PLAYLISTS)
-            viewModel.setTab(MainTab.LIBRARY)
         }
-        HyperNavDestination.SEARCH -> viewModel.setTab(MainTab.SEARCH)
+        HyperNavDestination.SEARCH -> {
+            if (current.tab != MainTab.SEARCH) viewModel.setTab(MainTab.SEARCH)
+        }
         HyperNavDestination.HISTORY -> {
-            viewModel.setLibraryTab(LibraryTab.HISTORY)
-            viewModel.setTab(MainTab.LIBRARY)
+            if (current.tab != MainTab.LIBRARY || current.libraryTab != LibraryTab.HISTORY) {
+                viewModel.selectLibraryTab(LibraryTab.HISTORY)
+            }
         }
         HyperNavDestination.LOCAL -> {
-            viewModel.setLibraryTab(LibraryTab.LOCAL)
-            viewModel.setTab(MainTab.LIBRARY)
+            if (current.tab != MainTab.LIBRARY || current.libraryTab != LibraryTab.LOCAL) {
+                viewModel.selectLibraryTab(LibraryTab.LOCAL)
+            }
         }
-        HyperNavDestination.SETTINGS -> viewModel.setTab(MainTab.SETTINGS)
+        HyperNavDestination.SETTINGS -> {
+            if (current.tab != MainTab.SETTINGS) viewModel.setTab(MainTab.SETTINGS)
+        }
     }
 }
 

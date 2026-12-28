@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -48,13 +49,18 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -119,6 +125,13 @@ internal fun rememberSmoothPositionState(positionState: State<Long>): State<Long
 /**
  * 屏保通用卡拉 OK 歌词文本：只有该文本自身订阅平滑进度。
  */
+internal fun screensaverLengthScale(text: String): Float = when {
+    text.length >= 44 -> 0.74f
+    text.length >= 32 -> 0.84f
+    text.length >= 22 -> 0.92f
+    else -> 1f
+}
+
 @Composable
 internal fun ScreensaverKaraokeText(
     line: LyricLine,
@@ -131,6 +144,10 @@ internal fun ScreensaverKaraokeText(
     pendingAlpha: Float = 0.32f,
 ) {
     val lyricPosition = smoothPositionState.value + lyricOffsetMs
+    // 长句按字数等比收敛字号与行高，减少换行层数并保证整句完整显示
+    val lengthScale = screensaverLengthScale(line.text)
+    val effectiveFontSize = fontSize * lengthScale
+    val effectiveLineHeight = lineHeight * lengthScale
     val karaoke = remember(
         line.text,
         line.words,
@@ -153,11 +170,14 @@ internal fun ScreensaverKaraokeText(
     }
     Text(
         text = karaoke,
-        fontSize = fontSize,
+        fontSize = effectiveFontSize,
         fontWeight = FontWeight.Bold,
-        lineHeight = lineHeight,
+        lineHeight = effectiveLineHeight,
+        softWrap = true,
+        maxLines = Int.MAX_VALUE,
+        overflow = TextOverflow.Clip,
         textAlign = if (centered) TextAlign.Center else TextAlign.Start,
-        modifier = if (centered) Modifier.fillMaxWidth() else Modifier,
+        modifier = Modifier.fillMaxWidth(),
     )
 }
 
@@ -173,11 +193,8 @@ internal fun MusicWallpaperScene(
     screenHeight: Dp,
 ) {
     val song = playback.currentSong ?: return
-    val smoothPos = rememberSmoothPositionState(positionState)
-    val coverSize = min(screenWidth.value * 0.34f, screenHeight.value * 0.40f).coerceIn(140f, 320f).dp
+    val coverSize = min(screenWidth.value * 0.28f, screenHeight.value * 0.30f).coerceIn(120f, 240f).dp
     val lyricLines = playback.lyric?.lines.orEmpty()
-    val activeLine = lyricLines.getOrNull(playback.currentLineIndex)
-    val translation = activeLine?.translation?.takeIf { it.isNotBlank() }
 
     Box(modifier = Modifier.fillMaxSize()) {
         if (!song.coverUrl.isNullOrBlank()) {
@@ -226,7 +243,7 @@ internal fun MusicWallpaperScene(
             modifier = Modifier
                 .fillMaxSize()
                 .safeDrawingPadding()
-                .padding(horizontal = 36.dp, vertical = 30.dp),
+                .padding(start = 36.dp, end = 36.dp, top = 20.dp, bottom = 116.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -285,36 +302,17 @@ internal fun MusicWallpaperScene(
                 maxLines = 1,
                 cycleOffsetMs = 1_200L,
             )
-            Spacer(Modifier.height(20.dp))
-            if (activeLine != null) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth(0.94f)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(Color(0x66000000))
-                        .border(1.dp, accentColor.copy(alpha = 0.28f), RoundedCornerShape(22.dp))
-                        .padding(horizontal = 24.dp, vertical = 14.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    ScreensaverKaraokeText(
-                        line = activeLine,
-                        smoothPositionState = smoothPos,
-                        lyricOffsetMs = playback.lyricOffsetMs,
-                        accentColor = accentColor,
-                        fontSize = 30.sp,
-                        lineHeight = 40.sp,
-                        centered = true,
-                    )
-                    if (translation != null) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = translation,
-                            fontSize = 18.sp,
-                            color = Color.White.copy(alpha = 0.78f),
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                }
+            Spacer(Modifier.height(14.dp))
+            if (lyricLines.isNotEmpty()) {
+                // 音乐壁纸专属卡拉 OK：无底块，左右两端交错双行字幕
+                WallpaperAlternatingKtvSubtitle(
+                    lines = lyricLines,
+                    currentIndex = playback.currentLineIndex,
+                    positionState = positionState,
+                    lyricOffsetMs = playback.lyricOffsetMs,
+                    fontSize = 32.sp,
+                    modifier = Modifier.fillMaxWidth(0.94f),
+                )
             } else {
                 Text(
                     text = song.name,
@@ -399,7 +397,7 @@ internal fun RhythmLyricScene(
             modifier = Modifier
                 .fillMaxSize()
                 .safeDrawingPadding()
-                .padding(horizontal = 40.dp, vertical = 28.dp),
+                .padding(start = 36.dp, end = 36.dp, top = 24.dp, bottom = 116.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -410,18 +408,19 @@ internal fun RhythmLyricScene(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(26.dp))
+            Spacer(Modifier.height(16.dp))
             if (activeLine != null) {
                 if (prevLine != null) {
                     Text(
                         text = prevLine.text,
-                        fontSize = 24.sp,
-                        color = Color.White.copy(alpha = 0.36f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        fontSize = 20.sp,
+                        lineHeight = 28.sp,
+                        color = Color.White.copy(alpha = 0.38f),
+                        softWrap = true,
                         textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(0.90f),
                     )
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(10.dp))
                 }
                 Box(
                     modifier = Modifier
@@ -437,8 +436,8 @@ internal fun RhythmLyricScene(
                         smoothPositionState = smoothPos,
                         lyricOffsetMs = playback.lyricOffsetMs,
                         accentColor = accentColor,
-                        fontSize = 42.sp,
-                        lineHeight = 56.sp,
+                        fontSize = 40.sp,
+                        lineHeight = 54.sp,
                         centered = true,
                     )
                 }
@@ -447,19 +446,23 @@ internal fun RhythmLyricScene(
                     Text(
                         text = activeLine.translation.orEmpty(),
                         fontSize = 20.sp,
+                        lineHeight = 28.sp,
                         color = Color.White.copy(alpha = 0.72f),
+                        softWrap = true,
                         textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(0.90f),
                     )
                 }
                 if (nextLine != null) {
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(10.dp))
                     Text(
                         text = nextLine.text,
-                        fontSize = 24.sp,
-                        color = Color.White.copy(alpha = 0.30f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        fontSize = 20.sp,
+                        lineHeight = 28.sp,
+                        color = Color.White.copy(alpha = 0.32f),
+                        softWrap = true,
                         textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(0.90f),
                     )
                 }
             } else {
@@ -482,13 +485,13 @@ internal fun RhythmLyricScene(
                     )
                 }
             }
-            Spacer(Modifier.height(34.dp))
+            Spacer(Modifier.height(18.dp))
             RhythmEqualizerBars(
                 accentColor = accentColor,
                 isPlaying = playback.isPlaying,
                 modifier = Modifier
                     .width(min(screenWidth.value * 0.46f, 340f).dp)
-                    .height(58.dp),
+                    .height(44.dp),
             )
         }
     }
@@ -590,7 +593,7 @@ internal fun GramophoneScene(
             modifier = Modifier
                 .fillMaxSize()
                 .safeDrawingPadding()
-                .padding(horizontal = 40.dp, vertical = 28.dp),
+                .padding(start = 36.dp, end = 36.dp, top = 24.dp, bottom = 116.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
         Box(
@@ -599,8 +602,8 @@ internal fun GramophoneScene(
                 .fillMaxHeight(),
             contentAlignment = Alignment.Center,
         ) {
-            val imageSize = min(screenWidth.value * 0.40f, screenHeight.value * 0.82f)
-                .coerceIn(180f, 560f)
+            val imageSize = min(screenWidth.value * 0.38f, screenHeight.value * 0.68f)
+                .coerceIn(160f, 480f)
                 .dp
             Box(
                 modifier = Modifier
@@ -686,15 +689,18 @@ internal fun GramophoneScene(
                     smoothPositionState = smoothPos,
                     lyricOffsetMs = playback.lyricOffsetMs,
                     accentColor = brass,
-                    fontSize = 34.sp,
-                    lineHeight = 46.sp,
+                    fontSize = 32.sp,
+                    lineHeight = 44.sp,
                 )
                 if (!activeLine.translation.isNullOrBlank()) {
                     Spacer(Modifier.height(8.dp))
                     Text(
                         text = activeLine.translation.orEmpty(),
                         fontSize = 19.sp,
+                        lineHeight = 26.sp,
                         color = Color(0xFFFFE6C4).copy(alpha = 0.75f),
+                        softWrap = true,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             } else {
@@ -711,5 +717,143 @@ internal fun GramophoneScene(
         }
     }
 }
+}
+
+/**
+ * 计算左右交错字幕两个槽位各自显示的歌词下标（-1 表示该槽留空）。
+ * 规则：当前句所在槽位保持不变，另一个槽位显示当前句的下一句，形成单句向前滚动。
+ */
+internal fun ktvSlotIndices(currentIndex: Int, lineCount: Int): Pair<Int, Int> {
+    if (lineCount <= 0) return Pair(-1, -1)
+    val cur = currentIndex.coerceIn(0, lineCount - 1)
+    val next = if (cur + 1 < lineCount) cur + 1 else -1
+    return if (cur % 2 == 0) Pair(cur, next) else Pair(next, cur)
+}
+
+/**
+ * 音乐壁纸专属卡拉 OK 双行交错字幕（无背景底块）：
+ * - 第一行靠屏幕左端展示，第二行靠屏幕右端展示。
+ * - 左侧播放完成后进入右侧：右侧当前句保持不切换，左侧替换为右侧歌词的下一句；进入左侧时同理右侧替换为左侧的下一句。
+ * - 每行按各自时间戳与播放进度逐字从左到右依次高亮（未唱白色黑边 → 唱到鲜绿黑边）。
+ */
+@Composable
+internal fun WallpaperAlternatingKtvSubtitle(
+    lines: List<LyricLine>,
+    currentIndex: Int,
+    positionState: State<Long>,
+    lyricOffsetMs: Long,
+    modifier: Modifier = Modifier,
+    fontSize: TextUnit = 32.sp,
+) {
+    if (lines.isEmpty()) return
+    val smoothPosition = rememberSmoothPositionState(positionState)
+    val (leftIdx, rightIdx) = ktvSlotIndices(currentIndex, lines.size)
+    val leftLine = if (leftIdx >= 0) lines[leftIdx] else null
+    val rightLine = if (rightIdx >= 0) lines[rightIdx] else null
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(end = 44.dp),
+        ) {
+            OutlinedKtvLineText(
+                line = leftLine,
+                nextLineStartMs = if (leftIdx >= 0) lines.getOrNull(leftIdx + 1)?.startMs else null,
+                smoothPositionState = smoothPosition,
+                lyricOffsetMs = lyricOffsetMs,
+                fontSize = fontSize,
+                textAlign = TextAlign.Left,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 44.dp),
+        ) {
+            OutlinedKtvLineText(
+                line = rightLine,
+                nextLineStartMs = if (rightIdx >= 0) lines.getOrNull(rightIdx + 1)?.startMs else null,
+                smoothPositionState = smoothPosition,
+                lyricOffsetMs = lyricOffsetMs,
+                fontSize = fontSize,
+                textAlign = TextAlign.Right,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun OutlinedKtvLineText(
+    line: LyricLine?,
+    nextLineStartMs: Long?,
+    smoothPositionState: State<Long>,
+    lyricOffsetMs: Long,
+    fontSize: TextUnit,
+    textAlign: TextAlign,
+    modifier: Modifier = Modifier,
+) {
+    val lyricPosition = smoothPositionState.value + lyricOffsetMs
+    val lineText = line?.text.orEmpty()
+    val scale = screensaverLengthScale(lineText)
+    val effectiveSize = fontSize * scale
+    val effectiveLineHeight = (fontSize.value * scale * 1.35f).sp
+    val strokePx = with(LocalDensity.current) { 2.2.dp.toPx() }
+    val lineStartMs = line?.startMs ?: 0L
+    val lineEndMs = line?.endMs ?: 0L
+    val effectiveEndMs = (nextLineStartMs ?: lineEndMs).let { end ->
+        if (end > lineStartMs) end else lineEndMs
+    }.coerceAtLeast(lineStartMs + 600L)
+    val sungColor = Color(0xFF52C234)
+    val pendingColor = Color.White
+    val text: AnnotatedString = remember(
+        lineText,
+        line?.words,
+        lineStartMs,
+        effectiveEndMs,
+        lyricPosition,
+    ) {
+        buildKtvWipeAnnotatedString(
+            lineText = lineText,
+            lineStartMs = lineStartMs,
+            lineEndMs = effectiveEndMs,
+            words = line?.words.orEmpty(),
+            positionMs = lyricPosition,
+            sungColor = sungColor,
+            pendingColor = pendingColor,
+        )
+    }
+    val outlineStyle = remember(strokePx) {
+        TextStyle(drawStyle = Stroke(width = strokePx, join = StrokeJoin.Round))
+    }
+    Box(modifier = modifier) {
+        Text(
+            text = lineText,
+            fontSize = effectiveSize,
+            fontWeight = FontWeight.Bold,
+            lineHeight = effectiveLineHeight,
+            color = Color(0xEB000000),
+            textAlign = textAlign,
+            softWrap = true,
+            maxLines = 2,
+            overflow = TextOverflow.Clip,
+            style = outlineStyle,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text(
+            text = text,
+            fontSize = effectiveSize,
+            fontWeight = FontWeight.Bold,
+            lineHeight = effectiveLineHeight,
+            textAlign = textAlign,
+            softWrap = true,
+            maxLines = 2,
+            overflow = TextOverflow.Clip,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 }
 

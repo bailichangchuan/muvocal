@@ -7,18 +7,19 @@ import android.provider.Settings as AndroidSettings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,7 +30,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.height
@@ -85,8 +85,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -102,6 +104,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.muvocal.app.AppContainer
 import com.muvocal.app.playback.PlaybackCoordinator
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -123,6 +126,8 @@ fun SettingsScreen(
 
     // 仅当电视模式变化时才重组设置页顶层，避免其它状态更新连带重建所有分区
     val tvMode by remember { derivedStateOf { isTvDevice(context) || state.tvModeManual } }
+    // 电视模式不提供墨水屏入口，也不使用黑白高对比外观
+    val einkActive = !tvMode && state.einkModeEnabled
     var showClearDialog by remember { mutableStateOf(false) }
     var showCustomCacheDialog by remember { mutableStateOf(false) }
     var customCacheInput by remember { mutableStateOf("") }
@@ -309,7 +314,7 @@ fun SettingsScreen(
     }
     val userIdText = session.userId.takeIf { it.isNotBlank() && it != "0" } ?: "--"
 
-    val secHeader: @Composable () -> Unit = {
+    val secHeader: @Composable (FocusRequester?) -> Unit = { _ ->
             SettingsWidthContainer {
                 Column {
                     Text(
@@ -323,7 +328,7 @@ fun SettingsScreen(
         }
 
         // 1. 账号卡 + 歌单身份
-    val secAccount: @Composable () -> Unit = {
+    val secAccount: @Composable (FocusRequester?) -> Unit = { firstFocus ->
             SettingsWidthContainer {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     HyperSectionTitle("账号")
@@ -402,6 +407,7 @@ fun SettingsScreen(
                                 onClick = viewModel::startReauth,
                                 primary = true,
                                 tvFocus = tvMode,
+                                focusRequester = firstFocus,
                                 modifier = Modifier.weight(1f),
                             )
                             HyperPillButton(
@@ -440,7 +446,7 @@ fun SettingsScreen(
         }
 
         // 2. 播放与音质卡
-    val secPlayback: @Composable () -> Unit = {
+    val secPlayback: @Composable (FocusRequester?) -> Unit = { firstFocus ->
             SettingsWidthContainer {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     HyperSectionTitle("播放与音质")
@@ -464,6 +470,7 @@ fun SettingsScreen(
                                     PlaybackCoordinator.setPreferredQuality(context, value as String)
                                 },
                                 tvFocus = tvMode,
+                                focusRequester = firstFocus,
                             )
                         }
 
@@ -577,7 +584,7 @@ fun SettingsScreen(
         }
 
         // 3. 缓存管理卡（明细默认折叠）
-    val secCache: @Composable () -> Unit = {
+    val secCache: @Composable (FocusRequester?) -> Unit = { firstFocus ->
             SettingsWidthContainer {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     HyperSectionTitle("缓存管理")
@@ -598,6 +605,7 @@ fun SettingsScreen(
                             },
                             showDivider = true,
                             tvFocus = tvMode,
+                            focusRequester = firstFocus,
                         )
 
                         HyperSettingRow(
@@ -844,7 +852,7 @@ fun SettingsScreen(
         }
 
         // 4. 音效增强卡（内置均衡器）
-    val secEq: @Composable () -> Unit = {
+    val secEq: @Composable (FocusRequester?) -> Unit = { firstFocus ->
             SettingsWidthContainer {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     HyperSectionTitle("音效增强")
@@ -862,13 +870,14 @@ fun SettingsScreen(
                             },
                             onClick = { viewModel.setEqEnabled(!state.eqEnabled) },
                             tvFocus = tvMode,
+                            focusRequester = firstFocus,
                         )
                     }
                 }
             }
         }
 
-    val secAppearance: @Composable () -> Unit = {
+    val secAppearance: @Composable (FocusRequester?) -> Unit = { firstFocus ->
             SettingsWidthContainer {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     HyperSectionTitle("外观与主题")
@@ -890,29 +899,32 @@ fun SettingsScreen(
                                 selected = state.darkModeMode,
                                 onSelect = { viewModel.setDarkModeMode(it as String) },
                                 tvFocus = tvMode,
+                                focusRequester = firstFocus,
                             )
                         }
 
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 64.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant,
-                        )
-                        HyperSettingRow(
-                            icon = Icons.Default.Contrast,
-                            iconBg = Color(0xFF333333),
-                            iconTint = Color.White,
-                            title = "墨水屏模式",
-                            trailing = {
-                                HyperPillSwitch(
-                                    checked = state.einkModeEnabled,
-                                    onCheckedChange = viewModel::setEinkModeEnabled,
-                                )
-                            },
-                            onClick = { viewModel.setEinkModeEnabled(!state.einkModeEnabled) },
-                            showDivider = true,
-                            tvFocus = tvMode,
-                        )
-                        if (!state.einkModeEnabled) {
+                        if (!tvMode) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = 64.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant,
+                            )
+                            HyperSettingRow(
+                                icon = Icons.Default.Contrast,
+                                iconBg = Color(0xFF333333),
+                                iconTint = Color.White,
+                                title = "墨水屏模式",
+                                trailing = {
+                                    HyperPillSwitch(
+                                        checked = state.einkModeEnabled,
+                                        onCheckedChange = viewModel::setEinkModeEnabled,
+                                    )
+                                },
+                                onClick = { viewModel.setEinkModeEnabled(!state.einkModeEnabled) },
+                                showDivider = true,
+                                tvFocus = tvMode,
+                            )
+                        }
+                        if (!einkActive) {
                         HorizontalDivider(
                             modifier = Modifier.padding(start = 64.dp),
                             color = MaterialTheme.colorScheme.outlineVariant,
@@ -1079,7 +1091,7 @@ fun SettingsScreen(
                             showDivider = false,
                         )
                         Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp)) {
-                            if (state.einkModeEnabled) {
+                            if (einkActive) {
                                 Text(
                                     text = "静态黑白",
                                     fontSize = 13.sp,
@@ -1142,7 +1154,7 @@ fun SettingsScreen(
     }
 
         // 5. 歌词与媒体控制面板卡
-    val secLyricPanel: @Composable () -> Unit = {
+    val secLyricPanel: @Composable (FocusRequester?) -> Unit = { _ ->
             SettingsWidthContainer {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     HyperSectionTitle("歌词与显示")
@@ -1284,7 +1296,7 @@ fun SettingsScreen(
         }
 
         // 6. 电视与遥控卡
-    val secTvRemote: @Composable () -> Unit = {
+    val secTvRemote: @Composable (FocusRequester?) -> Unit = { _ ->
             SettingsWidthContainer {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     HyperSectionTitle("电视与遥控")
@@ -1311,7 +1323,7 @@ fun SettingsScreen(
         }
 
         // 6.5 设置备份与恢复卡（M5）
-    val secSettingsBackup: @Composable () -> Unit = {
+    val secSettingsBackup: @Composable (FocusRequester?) -> Unit = { firstFocus ->
             SettingsWidthContainer {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     HyperSectionTitle("备份与恢复")
@@ -1330,6 +1342,7 @@ fun SettingsScreen(
                                 icon = Icons.Default.Download,
                                 enabled = !state.settingsBackupBusy,
                                 tvFocus = tvMode,
+                                focusRequester = firstFocus,
                                 modifier = Modifier.weight(1f),
                             )
                             HyperPillButton(
@@ -1347,7 +1360,7 @@ fun SettingsScreen(
         }
 
         // 7. 关于卡
-    val secAbout: @Composable () -> Unit = {
+    val secAbout: @Composable (FocusRequester?) -> Unit = { _ ->
             SettingsWidthContainer {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     HyperSectionTitle("关于")
@@ -1400,7 +1413,7 @@ fun SettingsScreen(
                 .padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 18.dp + bottomInset),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            allSections.forEach { content -> content() }
+            allSections.forEach { content -> content(null) }
         }
     } else {
         val allSections = listOf(
@@ -1434,23 +1447,33 @@ private val TV_SETTING_CATEGORIES = listOf(
 
 @Composable
 private fun TvSettingsContent(
-    sections: List<Pair<String, @Composable () -> Unit>>,
+    sections: List<Pair<String, @Composable (FocusRequester?) -> Unit>>,
     initialFocusRequester: FocusRequester? = null,
 ) {
-    val sectionMap = sections.toMap()
-    var selectedIndex by androidx.compose.runtime.remember {
-        androidx.compose.runtime.mutableIntStateOf(0)
-    }
+    val sectionMap = remember(sections) { sections.toMap() }
+    var selectedIndex by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val effectiveIndex = selectedIndex
     val firstCategoryFocus = remember { FocusRequester() }
     val primaryFocus = initialFocusRequester ?: firstCategoryFocus
-    var leftGroupHasFocus by remember { mutableStateOf(false) }
+    val selectedChipFocusRequester = remember { FocusRequester() }
+    val contentFocusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
-        repeat(30) {
-            if (leftGroupHasFocus) return@LaunchedEffect
-            runCatching { primaryFocus.requestFocus() }
-            kotlinx.coroutines.delay(100)
+        if (initialFocusRequester != null) return@LaunchedEffect
+        kotlinx.coroutines.delay(40)
+        runCatching { primaryFocus.requestFocus() }
+    }
+    val enterContent = {
+        scope.launch {
+            if (runCatching { contentFocusRequester.requestFocus() }.isFailure) {
+                kotlinx.coroutines.delay(16)
+                if (runCatching { contentFocusRequester.requestFocus() }.isFailure) {
+                    focusManager.moveFocus(FocusDirection.Right)
+                }
+            }
         }
+        Unit
     }
 
     Row(
@@ -1460,10 +1483,7 @@ private fun TvSettingsContent(
         horizontalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         Column(
-            modifier = Modifier
-                .width(156.dp)
-                .onFocusChanged { focusState -> leftGroupHasFocus = focusState.hasFocus }
-                .focusGroup(),
+            modifier = Modifier.width(156.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
@@ -1478,10 +1498,11 @@ private fun TvSettingsContent(
                     label = category.label,
                     selected = effectiveIndex == index,
                     onSelect = { selectedIndex = index },
-                    modifier = if (index == 0) {
-                        Modifier.focusRequester(primaryFocus)
-                    } else {
-                        Modifier
+                    onEnterContent = enterContent,
+                    modifier = when {
+                        index == 0 -> Modifier.focusRequester(primaryFocus)
+                        effectiveIndex == index -> Modifier.focusRequester(selectedChipFocusRequester)
+                        else -> Modifier
                     },
                 )
             }
@@ -1490,37 +1511,40 @@ private fun TvSettingsContent(
         Box(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxSize()
-                .focusGroup(),
+                .fillMaxSize(),
             contentAlignment = Alignment.TopCenter,
         ) {
-            val eink = LocalEinkMode.current
-            AnimatedContent(
-                targetState = effectiveIndex,
-                transitionSpec = {
-                    if (eink) {
-                        EnterTransition.None togetherWith ExitTransition.None
-                    } else {
-                        fadeIn(animationSpec = tween(durationMillis = 200)) togetherWith
-                            fadeOut(animationSpec = tween(durationMillis = 140))
-                    }
-                },
-                label = "tv_settings_category_switch",
-            ) { categoryIndex ->
-                val category = TV_SETTING_CATEGORIES[categoryIndex]
-                val scrollState = androidx.compose.foundation.rememberScrollState()
-                androidx.compose.runtime.LaunchedEffect(category.label) {
-                    scrollState.scrollTo(0)
-                }
+            val category = TV_SETTING_CATEGORIES[effectiveIndex]
+            key(effectiveIndex) {
+                val scrollState = rememberScrollState()
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .verticalScroll(scrollState)
+                        .onPreviewKeyEvent { event ->
+                            if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionLeft) {
+                                val moved = focusManager.moveFocus(FocusDirection.Left)
+                                if (!moved) {
+                                    val chipFocus = if (effectiveIndex == 0) {
+                                        primaryFocus
+                                    } else {
+                                        selectedChipFocusRequester
+                                    }
+                                    runCatching { chipFocus.requestFocus() }
+                                }
+                                true
+                            } else {
+                                false
+                            }
+                        }
                         .padding(start = 4.dp, end = 16.dp, bottom = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    category.columns.flatten().forEach { key ->
-                        sectionMap[key]?.invoke()
+                    val firstSectionKey = category.columns.firstOrNull()?.firstOrNull()
+                    category.columns.flatten().forEach { sectionKey ->
+                        sectionMap[sectionKey]?.invoke(
+                            if (sectionKey == firstSectionKey) contentFocusRequester else null,
+                        )
                     }
                 }
             }
@@ -1533,19 +1557,28 @@ private fun TvSettingCategoryChip(
     label: String,
     selected: Boolean,
     onSelect: () -> Unit,
+    onEnterContent: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val eink = LocalEinkMode.current
     val shape = RoundedCornerShape(14.dp)
     val bg by animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-        animationSpec = if (eink) snap() else tween(durationMillis = 200),
+        animationSpec = if (eink) snap() else tween(durationMillis = 120),
         label = "tv_setting_chip_bg",
     )
     Row(
         modifier = modifier
             .onFocusChanged { focusState ->
                 if (focusState.isFocused) onSelect()
+            }
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionRight) {
+                    onEnterContent()
+                    true
+                } else {
+                    false
+                }
             }
             .background(bg, shape)
             .tvFocusable(shape = shape, onClick = onSelect)

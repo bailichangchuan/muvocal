@@ -98,7 +98,12 @@ object LrcParser {
             val wStart = parseClockMs(wm.groupValues[1], wm.groupValues[2], wm.groupValues[3]) - offsetMs
             val segEnd = wordMatches.getOrNull(i + 1)?.range?.first ?: body.length
             val wText = body.substring(wm.range.last + 1, segEnd)
-            if (wText.isBlank()) return@forEachIndexed
+            if (wText.isEmpty()) return@forEachIndexed
+            if (wText.isBlank() && rawWords.isNotEmpty()) {
+                val previous = rawWords.last()
+                rawWords[rawWords.lastIndex] = previous.copy(text = previous.text + wText)
+                return@forEachIndexed
+            }
             val monotonicStart = maxOf(rawWords.lastOrNull()?.startMs ?: lineStartMs, wStart)
             rawWords.add(RawWord(startMs = monotonicStart, durationHintMs = null, text = wText))
         }

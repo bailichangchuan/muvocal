@@ -3,10 +3,14 @@ package com.muvocal.app
 import android.graphics.Color
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.muvocal.app.playback.PlaybackCoordinator
 import com.muvocal.app.ui.MuVocalApp
 import com.muvocal.app.ui.MuVocalTheme
@@ -19,6 +23,9 @@ import com.muvocal.app.ui.tvScreensaverControlsAction
 import com.muvocal.app.ui.tvScreensaverDismissAction
 import com.muvocal.app.ui.tvScreensaverVisibleForRemote
 import com.muvocal.app.ui.tvSettingsKeyAction
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -43,6 +50,28 @@ class MainActivity : ComponentActivity() {
                 MuVocalApp()
             }
         }
+
+        // 仅在音乐正在播放时保持屏幕常亮，阻止电视系统画报/系统屏保切入；
+        // 暂停或未播放时清除标志，交还给电视系统处理息屏与休眠。
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                PlaybackCoordinator.state
+                    .map { it.isPlaying }
+                    .distinctUntilChanged()
+                    .collect { playing ->
+                        if (playing) {
+                            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        } else {
+                            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        }
+                    }
+            }
+        }
+    }
+
+    override fun onPause() {
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        super.onPause()
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {

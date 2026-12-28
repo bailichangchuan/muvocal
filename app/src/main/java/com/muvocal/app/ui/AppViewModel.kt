@@ -338,6 +338,30 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(tab = tab) }
     }
 
+    /** 单次状态更新完成导航切换，避免电视端连续多次重组。 */
+    fun openPlaylists() {
+        _state.update {
+            it.copy(
+                tab = MainTab.LIBRARY,
+                libraryTab = LibraryTab.PLAYLISTS,
+                selectedPlaylist = null,
+                playlistTracks = emptyList(),
+                libraryError = null,
+            )
+        }
+    }
+
+    /** 单次状态更新完成导航切换，避免电视端连续多次重组。 */
+    fun selectLibraryTab(tab: LibraryTab) {
+        _state.update {
+            it.copy(
+                tab = MainTab.LIBRARY,
+                libraryTab = tab,
+                selectedPlaylist = if (tab == LibraryTab.PLAYLISTS) it.selectedPlaylist else null,
+            )
+        }
+    }
+
     fun setLibraryTab(tab: LibraryTab) {
         _state.update {
             it.copy(
@@ -612,16 +636,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(tvFullHeightPanel = enabled) }
     }
 
-    fun setTvScreensaverTimeoutMin(minutes: Int) {
-        val safe = minutes.coerceIn(0, 60)
-        appSettings.tvScreensaverTimeoutMin = safe
-        _state.update { it.copy(tvScreensaverTimeoutMin = safe) }
-    }
-
     fun setScreensaverScene(scene: String) {
         val safe = ScreensaverScenes.normalize(scene)
         appSettings.screensaverScene = safe
         _state.update { it.copy(screensaverScene = safe) }
+    }
+
+    fun setTvScreensaverTimeoutMin(minutes: Int) {
+        val safe = minutes.coerceIn(0, 60)
+        appSettings.tvScreensaverTimeoutMin = safe
+        _state.update { it.copy(tvScreensaverTimeoutMin = safe) }
     }
 
     fun setScreensaverVisible(visible: Boolean) {

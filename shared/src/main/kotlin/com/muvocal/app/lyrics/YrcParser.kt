@@ -61,9 +61,15 @@ object YrcParser {
                 val relOffset = wm.groupValues[1].toLongOrNull() ?: 0L
                 val dur = (wm.groupValues[2].toLongOrNull() ?: 0L).coerceAtLeast(0L)
                 val textPart = wm.groupValues[4]
-                if (textPart.isBlank()) continue
+                if (textPart.isEmpty()) continue
                 val wStart = (start + relOffset).coerceAtLeast(start)
-                words.add(LyricWord(startMs = wStart, durationMs = dur, text = textPart))
+                val previous = words.lastOrNull()
+                if (textPart.isBlank() && previous != null) {
+                    // 纯空格词段并入前一词，避免英文单词拼接时丢失分隔空格
+                    words[words.lastIndex] = previous.copy(text = previous.text + textPart)
+                } else {
+                    words.add(LyricWord(startMs = wStart, durationMs = dur, text = textPart))
+                }
             }
             val plainText = if (words.isNotEmpty()) {
                 words.joinToString("") { it.text }.trim()
