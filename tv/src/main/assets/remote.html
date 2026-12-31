@@ -1,0 +1,422 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0d0f14">
+<title>MuVocal TV 遥控器</title>
+<style>
+  :root {
+    --bg: #0d0f14;
+    --card: #171a21;
+    --card2: #1e222b;
+    --border: #2a2f3a;
+    --text: #f5f6fa;
+    --muted: #8b93a3;
+    --accent: #3482ff;
+    --accent-soft: rgba(52, 130, 255, 0.18);
+    --orange: #ff6900;
+    --green: #34c759;
+    --red: #ff5b62;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0;
+    background: radial-gradient(1200px 600px at 50% -10%, #1a2233 0%, var(--bg) 55%);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    min-height: 100%;
+  }
+  body { padding: 14px 14px calc(28px + env(safe-area-inset-bottom)); }
+  .wrap { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  .topbar { display: flex; align-items: center; gap: 10px; padding: 4px 4px 2px; }
+  .brand { font-size: 18px; font-weight: 800; letter-spacing: 0.3px; }
+  .brand span { color: var(--accent); }
+  .conn { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #666; box-shadow: 0 0 0 3px rgba(255,255,255,0.05); }
+  .dot.online { background: var(--green); box-shadow: 0 0 10px rgba(52,199,89,0.8); }
+  .dot.offline { background: var(--red); }
+  .card {
+    background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0)) , var(--card);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 14px;
+  }
+  .now { display: flex; gap: 12px; align-items: center; }
+  .cover-wrap {
+    width: 76px; height: 76px; border-radius: 16px; overflow: hidden; flex: none;
+    background: var(--card2); border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .cover-wrap img { width: 100%; height: 100%; object-fit: cover; display: none; }
+  .cover-placeholder { color: var(--muted); font-size: 12px; }
+  .meta { min-width: 0; flex: 1; }
+  .song-name { font-size: 16px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .song-artist { margin-top: 4px; font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .badges { margin-top: 7px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .badge { font-size: 10.5px; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: #9cc4ff; }
+  .badge.warm { background: rgba(255,105,0,0.14); color: #ffb27a; }
+  .badge.green { background: rgba(52,199,89,0.14); color: #7ee29a; }
+  .progress-row { margin-top: 12px; display: flex; align-items: center; gap: 10px; }
+  .time { font-size: 11.5px; color: var(--muted); width: 40px; font-variant-numeric: tabular-nums; }
+  .time.right { text-align: right; }
+  input[type=range] {
+    -webkit-appearance: none; appearance: none; flex: 1; height: 22px; background: transparent;
+  }
+  input[type=range]::-webkit-slider-runnable-track {
+    height: 5px; border-radius: 999px;
+    background: linear-gradient(to right, var(--accent) 0%, var(--accent) var(--pct, 0%), #2b313c var(--pct, 0%), #2b313c 100%);
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none; width: 18px; height: 18px; margin-top: -6.5px;
+    border-radius: 50%; background: #fff; border: 3px solid var(--accent);
+    box-shadow: 0 2px 8px rgba(0,0,0,0.45);
+  }
+  input[type=range]::-moz-range-track { height: 5px; border-radius: 999px; background: #2b313c; }
+  input[type=range]::-moz-range-progress { height: 5px; border-radius: 999px; background: var(--accent); }
+  input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 3px solid var(--accent); }
+  .media-row { margin-top: 12px; display: flex; align-items: center; justify-content: center; gap: 14px; }
+  .btn {
+    border: 1px solid var(--border); background: var(--card2); color: var(--text);
+    border-radius: 16px; min-height: 48px; padding: 0 12px;
+    font-size: 14px; font-weight: 600; font-family: inherit;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    cursor: pointer; transition: transform 0.08s ease, background 0.15s ease, border-color 0.15s ease;
+    touch-action: manipulation; user-select: none;
+  }
+  .btn:active { transform: scale(0.95); background: #262c38; }
+  .btn.active { background: var(--accent-soft); border-color: rgba(52,130,255,0.55); color: #9cc4ff; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.warm { background: rgba(255,105,0,0.16); border-color: rgba(255,105,0,0.45); color: #ffb27a; }
+  .btn.icon { width: 50px; height: 50px; padding: 0; border-radius: 50%; }
+  .btn.play { width: 64px; height: 64px; padding: 0; border-radius: 50%; background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn svg { display: block; }
+  .sub-row { margin-top: 10px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .section-title { font-size: 12px; color: var(--muted); margin: 0 4px 2px; letter-spacing: 0.4px; }
+  .volume-row { display: flex; align-items: center; gap: 10px; }
+  .volume-row .btn { flex: 1; }
+  .vol-val { min-width: 44px; text-align: center; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .dpad {
+    display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 62px);
+    gap: 8px; margin-top: 4px;
+  }
+  .dpad .btn { min-height: 0; height: 100%; font-size: 18px; border-radius: 18px; }
+  .dpad .ok { background: var(--accent); border-color: var(--accent); color: #fff; font-size: 17px; font-weight: 800; }
+  .dpad .up { grid-column: 2; grid-row: 1; }
+  .dpad .left { grid-column: 1; grid-row: 2; }
+  .dpad .ok { grid-column: 2; grid-row: 2; }
+  .dpad .right { grid-column: 3; grid-row: 2; }
+  .dpad .down { grid-column: 2; grid-row: 3; }
+  .side-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+  .tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .tabs .btn { padding: 0 4px; font-size: 12.5px; min-height: 42px; border-radius: 13px; }
+  .search-row { display: flex; gap: 8px; margin-top: 8px; }
+  .search-row input {
+    flex: 1; min-width: 0; height: 48px; border-radius: 14px; border: 1px solid var(--border);
+    background: var(--card2); color: var(--text); padding: 0 14px; font-size: 15px; font-family: inherit; outline: none;
+  }
+  .search-row input:focus { border-color: var(--accent); }
+  .search-row .btn { flex: none; padding: 0 18px; background: var(--accent); border-color: var(--accent); color: #fff; }
+  .tips { font-size: 11.5px; color: var(--muted); line-height: 1.7; padding: 2px 6px 0; }
+  .toast {
+    position: fixed; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom)); transform: translate(-50%, 16px);
+    background: rgba(20, 23, 30, 0.96); border: 1px solid var(--border); color: var(--text);
+    padding: 10px 16px; border-radius: 999px; font-size: 13px; opacity: 0; pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.2s ease; z-index: 99; max-width: 86vw; text-align: center;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .toast.err { border-color: rgba(255,91,98,0.55); color: #ffb3b6; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div class="brand">MuVocal <span>TV</span> 遥控器</div>
+    <div class="conn"><span id="dot" class="dot"></span><span id="connText">连接中…</span></div>
+  </div>
+
+  <div class="card">
+    <div class="now">
+      <div class="cover-wrap">
+        <img id="cover" alt="封面">
+        <div id="coverPlaceholder" class="cover-placeholder">无封面</div>
+      </div>
+      <div class="meta">
+        <div id="songName" class="song-name">电视端尚未播放歌曲</div>
+        <div id="songArtist" class="song-artist">请在电视上选择一首歌曲</div>
+        <div class="badges">
+          <span id="badgeQuality" class="badge hidden"></span>
+          <span id="badgeCache" class="badge green hidden">已缓存</span>
+          <span id="badgePlaylist" class="badge warm hidden"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="progress-row">
+      <div id="timeCur" class="time">0:00</div>
+      <input id="seek" type="range" min="0" max="1" step="1000" value="0">
+      <div id="timeDur" class="time right">0:00</div>
+    </div>
+
+    <div class="media-row">
+      <button class="btn icon" id="btnShuffle" data-action="shuffle" title="随机播放">随机</button>
+      <button class="btn icon" data-action="prev" title="上一首">上一首</button>
+      <button class="btn play" id="btnPlay" data-action="play_pause" title="播放/暂停">播放</button>
+      <button class="btn icon" data-action="next" title="下一首">下一首</button>
+      <button class="btn icon" id="btnRepeat" data-action="repeat" title="循环模式">顺序</button>
+    </div>
+
+    <div class="sub-row">
+      <button class="btn" id="btnPlayer" data-action="open_player">全屏歌词</button>
+      <button class="btn" id="btnScreensaver" data-action="screensaver">音乐屏保</button>
+      <button class="btn" data-action="refresh_library">刷新歌单</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="volume-row">
+      <button class="btn" data-action="volume_down">音量 −</button>
+      <button class="btn" data-action="volume_mute">静音</button>
+      <button class="btn" data-action="volume_up">音量 +</button>
+      <div id="volVal" class="vol-val">--</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="section-title">方向键与确认</div>
+    <div class="dpad">
+      <button class="btn up" data-key="up" aria-label="上">▲</button>
+      <button class="btn left" data-key="left" aria-label="左">◀</button>
+      <button class="btn ok" data-key="ok" aria-label="确定">OK</button>
+      <button class="btn right" data-key="right" aria-label="右">▶</button>
+      <button class="btn down" data-key="down" aria-label="下">▼</button>
+    </div>
+    <div class="side-btns">
+      <button class="btn" data-key="back">返回</button>
+      <button class="btn" data-key="menu">菜单</button>
+      <button class="btn" data-key="settings">设置键</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="section-title">切换电视页面</div>
+    <div class="tabs">
+      <button class="btn" id="tabPlaylists" data-action="nav_playlists">歌单</button>
+      <button class="btn" id="tabHistory" data-action="nav_history">最近</button>
+      <button class="btn" id="tabLocal" data-action="nav_local">本地</button>
+      <button class="btn" id="tabSearch" data-action="tab_search">搜索</button>
+      <button class="btn" id="tabSettings" data-action="tab_settings">设置</button>
+    </div>
+    <div class="search-row">
+      <input id="searchInput" type="search" placeholder="输入歌名 / 歌手，电视端直接搜索" autocomplete="off" enterkeyhint="search">
+      <button class="btn" id="btnSearch">搜索</button>
+    </div>
+  </div>
+
+  <div class="tips">
+    手机与电视需连接同一 Wi-Fi。发送任意指令后，电视会自动退出遥控二维码页面。<br>
+    电视端也可在左侧导航栏「手机遥控」或 设置 → 电视与遥控 中重新打开本页面的二维码。
+  </div>
+</div>
+<div id="toast" class="toast"></div>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const ICON_PLAY = '<svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
+  const ICON_PAUSE = '<svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>';
+  let draggingSeek = false;
+  let lastState = null;
+  let toastTimer = null;
+  let polling = false;
+
+  function fmt(ms) {
+    const total = Math.max(0, Math.floor((ms || 0) / 1000));
+    const m = Math.floor(total / 60);
+    const s = total % 60;
+    return m + ':' + (s < 10 ? '0' + s : s);
+  }
+
+  function toast(text, isError) {
+    const el = $('toast');
+    el.textContent = text;
+    el.className = 'toast show' + (isError ? ' err' : '');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.className = 'toast'; }, 1800);
+  }
+
+  async function cmd(action, extra) {
+    const payload = Object.assign({ action: action }, extra || {});
+    try {
+      const res = await fetch('/api/command', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        cache: 'no-store'
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        toast(data.error || '操作失败', true);
+      } else if (action === 'search') {
+        toast('已发送搜索：' + (extra && extra.q ? extra.q : ''));
+      }
+      setTimeout(poll, 120);
+      return data;
+    } catch (e) {
+      toast('连接电视失败，请确认同一 Wi-Fi', true);
+      return null;
+    }
+  }
+
+  function setActive(id, active) {
+    const el = $(id);
+    if (!el) return;
+    if (active) el.classList.add('active'); else el.classList.remove('active');
+  }
+
+  function updateSeekVisual() {
+    const seek = $('seek');
+    const max = Math.max(1, Number(seek.max) || 1);
+    const val = Number(seek.value) || 0;
+    const pct = Math.max(0, Math.min(100, (val / max) * 100));
+    seek.style.setProperty('--pct', pct + '%');
+    $('timeCur').textContent = fmt(val);
+  }
+
+  function applyState(s) {
+    lastState = s;
+    $('dot').className = 'dot ' + (s && !s.error ? 'online' : 'offline');
+    $('connText').textContent = s && !s.error ? (s.serverRunning ? '已连接' : '电视未就绪') : '连接中断';
+
+    const song = s.song;
+    if (song && song.name) {
+      $('songName').textContent = song.name;
+      $('songArtist').textContent = [song.artist, song.album].filter(Boolean).join(' · ') || '未知歌手';
+      const cover = $('cover');
+      const ph = $('coverPlaceholder');
+      if (song.coverUrl) {
+        if (cover.getAttribute('data-src') !== song.coverUrl) {
+          cover.setAttribute('data-src', song.coverUrl);
+          cover.onload = function () { cover.style.display = 'block'; ph.style.display = 'none'; };
+          cover.onerror = function () { cover.style.display = 'none'; ph.style.display = 'flex'; };
+          cover.src = song.coverUrl;
+        }
+      } else {
+        cover.style.display = 'none'; cover.removeAttribute('data-src');
+        ph.style.display = 'flex';
+      }
+    } else {
+      $('songName').textContent = '电视端尚未播放歌曲';
+      $('songArtist').textContent = '请在电视上选择一首歌曲';
+      $('cover').style.display = 'none';
+      $('coverPlaceholder').style.display = 'flex';
+    }
+
+    const quality = $('badgeQuality');
+    if (s.quality) { quality.textContent = s.quality; quality.classList.remove('hidden'); }
+    else quality.classList.add('hidden');
+    $('badgeCache').classList.toggle('hidden', !s.fromCache);
+    const pl = $('badgePlaylist');
+    if (s.playlist) { pl.textContent = '歌单：' + s.playlist; pl.classList.remove('hidden'); }
+    else pl.classList.add('hidden');
+
+    $('btnPlay').innerHTML = s.playing ? ICON_PAUSE : ICON_PLAY;
+    $('btnPlay').title = s.playing ? '暂停' : '播放';
+
+    const duration = Math.max(0, Number(s.durationMs) || 0);
+    const seek = $('seek');
+    seek.max = String(Math.max(1, duration));
+    if (!draggingSeek) {
+      seek.value = String(Math.max(0, Math.min(duration || 1, Number(s.positionMs) || 0)));
+      updateSeekVisual();
+    }
+    $('timeDur').textContent = fmt(duration);
+
+    const repeat = s.repeatMode || 'off';
+    $('btnRepeat').textContent = repeat === 'one' ? '单曲' : (repeat === 'all' ? '列表' : '顺序');
+    setActive('btnRepeat', repeat !== 'off');
+    setActive('btnShuffle', !!s.shuffle);
+
+    setActive('btnPlayer', !!s.fullPlayer);
+    $('btnPlayer').textContent = s.fullPlayer ? '关闭歌词页' : '全屏歌词';
+    setActive('btnScreensaver', !!s.screensaver);
+    $('btnScreensaver').textContent = s.screensaver ? '退出屏保' : '音乐屏保';
+
+    $('volVal').textContent = (s.volume != null ? s.volume : '--') + '/' + (s.maxVolume != null ? s.maxVolume : '--');
+
+    setActive('tabPlaylists', s.tab === 'LIBRARY' && s.libraryTab === 'PLAYLISTS');
+    setActive('tabHistory', s.tab === 'LIBRARY' && s.libraryTab === 'HISTORY');
+    setActive('tabLocal', s.tab === 'LIBRARY' && s.libraryTab === 'LOCAL');
+    setActive('tabSearch', s.tab === 'SEARCH');
+    setActive('tabSettings', s.tab === 'SETTINGS');
+
+    if (s.searching) {
+      $('btnSearch').textContent = '搜索中';
+    } else {
+      $('btnSearch').textContent = '搜索';
+    }
+  }
+
+  async function poll() {
+    if (polling) return;
+    polling = true;
+    try {
+      const res = await fetch('/api/state', { cache: 'no-store' });
+      const s = await res.json();
+      applyState(s);
+    } catch (e) {
+      applyState({ error: 'offline' });
+    } finally {
+      polling = false;
+    }
+  }
+
+  document.querySelectorAll('[data-key]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      if (navigator.vibrate) navigator.vibrate(10);
+      cmd(btn.getAttribute('data-key'));
+    });
+  });
+
+  document.querySelectorAll('[data-action]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      if (navigator.vibrate) navigator.vibrate(10);
+      const action = btn.getAttribute('data-action');
+      if (action === 'open_player' && lastState && lastState.fullPlayer) {
+        cmd('close_player');
+      } else if (action === 'screensaver' && lastState && lastState.screensaver) {
+        cmd('dismiss_screensaver');
+      } else {
+        cmd(action);
+      }
+    });
+  });
+
+  const seek = $('seek');
+  seek.addEventListener('input', function () {
+    draggingSeek = true;
+    updateSeekVisual();
+  });
+  seek.addEventListener('change', function () {
+    draggingSeek = false;
+    cmd('seek', { ms: Number(seek.value) || 0 });
+  });
+
+  function doSearch() {
+    const input = $('searchInput');
+    const q = input.value.trim();
+    if (!q) { toast('请输入搜索关键词', true); return; }
+    cmd('search', { q: q });
+  }
+  $('btnSearch').addEventListener('click', doSearch);
+  $('searchInput').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); doSearch(); }
+  });
+
+  poll();
+  setInterval(poll, 900);
+})();
+</script>
+</body>
+</html>

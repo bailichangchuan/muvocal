@@ -31,6 +31,7 @@ object DesktopPaths {
     val sessionFile: File get() = File(dataRoot, "session.json")
     val cachePrefsFile: File get() = File(dataRoot, "cache_prefs.json")
     val recentFile: File get() = File(dataRoot, "recent.json")
+    val listeningHistoryFile: File get() = File(dataRoot, "listening_history.json")
     val repoDir: File get() = File(dataRoot, "repo").apply { mkdirs() }
     val playbackTempDir: File get() = File(dataRoot, "playback_tmp").apply { mkdirs() }
     val audioCacheDir: File get() = File(dataRoot, "audio_cache").apply { mkdirs() }

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings as AndroidSettings
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
@@ -21,6 +22,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,6 +42,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -52,6 +56,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.FormatSize
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LibraryMusic
@@ -103,10 +108,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.muvocal.app.AppContainer
+import com.muvocal.app.data.ListeningPeriodStats
+import com.muvocal.app.data.ListeningRecord
+import com.muvocal.app.data.ListeningStatPeriod
+import com.muvocal.app.data.ListeningStats
+import com.muvocal.app.data.ListeningWeekHeat
 import com.muvocal.app.playback.PlaybackCoordinator
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Date
 import java.util.Locale
 
@@ -135,6 +147,10 @@ fun SettingsScreen(
     var showSleepDialog by remember { mutableStateOf(false) }
     var showCacheDetails by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
+    val historyStore = AppContainer.listeningHistory
+    var showListeningHistory by remember { mutableStateOf(false) }
+    var historyRecords by remember { mutableStateOf(emptyList<ListeningRecord>()) }
+    var historyCount by remember { mutableStateOf(0) }
 
     val exportSettingsLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),
@@ -150,6 +166,7 @@ fun SettingsScreen(
     LaunchedEffect(Unit) {
         cacheManager.refresh()
         viewModel.refreshLyricCacheStats()
+        historyCount = historyStore.records().size
     }
 
     var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
@@ -302,6 +319,20 @@ fun SettingsScreen(
                 TextButton(onClick = { showSleepDialog = false }) { Text("关闭") }
             },
         )
+    }
+
+    if (showListeningHistory) {
+        ListeningHistoryPage(
+            records = historyRecords,
+            tvMode = tvMode,
+            onClose = { showListeningHistory = false },
+            onClear = {
+                historyStore.clear()
+                historyRecords = emptyList()
+                historyCount = 0
+            },
+        )
+        return
     }
 
     val maxBytes = cacheState.maxBytes.coerceAtLeast(1L)
@@ -577,6 +608,34 @@ fun SettingsScreen(
                                 }
                             },
                             onClick = { showSleepDialog = true },
+                            tvFocus = tvMode,
+                        )
+                    }
+                }
+            }
+        }
+
+        // 2.5 本地听歌记录入口
+    val secListeningHistory: @Composable (FocusRequester?) -> Unit = { _ ->
+            SettingsWidthContainer {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HyperSectionTitle("听歌记录")
+                    HyperCard(contentPadding = PaddingValues(0.dp)) {
+                        HyperSettingRow(
+                            icon = Icons.Default.History,
+                            iconBg = HyperPurple,
+                            iconTint = Color.White,
+                            title = "听歌记录",
+                            summary = if (historyCount > 0) {
+                                "已记录 $historyCount 条 · 查看播放时间与顺序"
+                            } else {
+                                "暂无听歌记录，播放歌曲后自动记录"
+                            },
+                            onClick = {
+                                historyRecords = historyStore.records()
+                                historyCount = historyRecords.size
+                                showListeningHistory = true
+                            },
                             tvFocus = tvMode,
                         )
                     }
@@ -1428,6 +1487,7 @@ fun SettingsScreen(
             secAppearance,
             secAccount,
             secPlayback,
+            secListeningHistory,
             secCache,
             secEq,
             secLyricPanel,
@@ -1451,6 +1511,7 @@ fun SettingsScreen(
         val allSections = listOf(
             "account" to secAccount,
             "playback" to secPlayback,
+            "listening_history" to secListeningHistory,
             "cache" to secCache,
             "eq" to secEq,
             "appearance" to secAppearance,
@@ -1470,7 +1531,7 @@ private data class TvSettingCategory(
 
 private val TV_SETTING_CATEGORIES = listOf(
     TvSettingCategory("账号与关于", listOf(listOf("account"), listOf("about"))),
-    TvSettingCategory("播放与音质", listOf(listOf("playback"))),
+    TvSettingCategory("播放与音质", listOf(listOf("playback", "listening_history"))),
     TvSettingCategory("缓存管理", listOf(listOf("cache"))),
     TvSettingCategory("外观与歌词", listOf(listOf("appearance"), listOf("lyric_panel"))),
     TvSettingCategory("音效与电视", listOf(listOf("eq"), listOf("tv_remote"))),
@@ -1626,6 +1687,502 @@ private fun TvSettingCategoryChip(
             } else {
                 MaterialTheme.colorScheme.onSurface
             },
+        )
+    }
+}
+
+@Composable
+private fun ListeningHistoryPage(
+    records: List<ListeningRecord>,
+    tvMode: Boolean,
+    onClose: () -> Unit,
+    onClear: () -> Unit,
+) {
+    BackHandler { onClose() }
+    val timeFormat = remember { SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.CHINA) }
+    var confirmClear by remember { mutableStateOf(false) }
+    var selectedPeriod by remember { mutableStateOf(ListeningStatPeriod.WEEK) }
+    val today = remember { LocalDate.now() }
+    val zone = remember { ZoneId.systemDefault() }
+    val heatmap = remember(records, today) { ListeningStats.weeklyHeatmap(records, today, 12, zone) }
+    val periodStats = remember(records, selectedPeriod, today) {
+        ListeningStats.periodStats(records, selectedPeriod, today, zone, maxSongs = 8)
+    }
+    val firstRowFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        if (tvMode) {
+            delay(60)
+            runCatching { firstRowFocus.requestFocus() }
+        }
+    }
+    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(
+                    start = 20.dp,
+                    end = 20.dp,
+                    top = 18.dp,
+                    bottom = 18.dp + LocalHomeBottomInset.current,
+                ),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().widthIn(max = 920.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "听歌记录",
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = if (records.isEmpty()) "暂无记录" else "共 ${records.size} 条 · 最新记录在前",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                HyperPillButton(
+                    text = "清空记录",
+                    icon = Icons.Default.Delete,
+                    danger = true,
+                    enabled = records.isNotEmpty(),
+                    tvFocus = tvMode,
+                    onClick = { confirmClear = true },
+                )
+                Spacer(Modifier.width(10.dp))
+                HyperPillButton(
+                    text = "返回",
+                    primary = true,
+                    tvFocus = tvMode,
+                    onClick = onClose,
+                )
+            }
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().widthIn(max = 920.dp).weight(1f),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                item(key = "weekly_heat") {
+                    WeeklyHeatCard(
+                        weeks = heatmap,
+                        tvMode = tvMode,
+                        modifier = if (tvMode) Modifier.focusRequester(firstRowFocus) else Modifier,
+                    )
+                }
+                item(key = "period_stats") {
+                    PeriodStatsCard(
+                        stats = periodStats,
+                        selectedPeriod = selectedPeriod,
+                        onSelectPeriod = { selectedPeriod = it },
+                        tvMode = tvMode,
+                    )
+                }
+                item(key = "records_title") {
+                    Text(
+                        text = if (records.isEmpty()) "播放记录" else "播放记录（${records.size}）",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 2.dp, top = 2.dp),
+                    )
+                }
+                if (records.isEmpty()) {
+                    item(key = "empty_records") {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 36.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "暂无听歌记录",
+                                fontSize = 15.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                } else {
+                    items(records, key = { it.sequence }) { record ->
+                        ListeningHistoryRow(
+                            record = record,
+                            timeText = timeFormat.format(Date(record.playedAtMs)),
+                            tvMode = tvMode,
+                        )
+                    }
+                }
+            }
+        }
+    }
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            modifier = Modifier.navigationBarsPadding().imePadding(),
+            title = { Text("清空听歌记录？") },
+            text = { Text("将删除本机全部听歌记录，不影响最近播放与歌单。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClear = false
+                    onClear()
+                }) {
+                    Text("清空", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) { Text("取消") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun ListeningHistoryRow(
+    record: ListeningRecord,
+    timeText: String,
+    tvMode: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface, shape)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+            .then(if (tvMode) Modifier.tvFocusable(shape = shape) else Modifier)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "#${record.sequence}",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = HyperBlue,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = record.song.name,
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = record.song.artist.ifBlank { "未知歌手" },
+                fontSize = 12.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                text = timeText,
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (record.qualifiesAsPlay) {
+                    Text(
+                        text = "完整",
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = HyperGreen,
+                    )
+                }
+                Text(
+                    text = if (record.listenedMs > 0L) {
+                        "已听 ${ListeningStats.formatDuration(record.listenedMs)}"
+                    } else {
+                        "未记录时长"
+                    },
+                    fontSize = 10.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeeklyHeatCard(
+    weeks: List<ListeningWeekHeat>,
+    tvMode: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(20.dp)
+    val maxMs = weeks.flatMap { it.days }.maxOfOrNull { it.listenedMs } ?: 0L
+    val totalMs = weeks.sumOf { it.totalListenedMs }
+    val currentWeek = weeks.lastOrNull()
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface, shape)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+            .then(if (tvMode) Modifier.tvFocusable(shape = shape) else Modifier)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "听歌热度",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "最近 12 周 · 每列一周（周一至周日）",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                text = "近 12 周 ${ListeningStats.formatDuration(totalMs)}",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                listOf("一", "", "三", "", "五", "", "日").forEach { label ->
+                    Box(
+                        modifier = Modifier.size(15.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (label.isNotEmpty()) {
+                            Text(
+                                text = label,
+                                fontSize = 9.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+            weeks.forEach { week ->
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    week.days.forEach { day ->
+                        val level = heatLevel(day.listenedMs, maxMs)
+                        val color = when (level) {
+                            0 -> MaterialTheme.colorScheme.surfaceVariant
+                            1 -> HyperBlue.copy(alpha = 0.25f)
+                            2 -> HyperBlue.copy(alpha = 0.45f)
+                            3 -> HyperBlue.copy(alpha = 0.70f)
+                            else -> HyperBlue
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(15.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(color),
+                        )
+                    }
+                }
+            }
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = "少",
+                fontSize = 10.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            for (level in 0..4) {
+                val color = when (level) {
+                    0 -> MaterialTheme.colorScheme.surfaceVariant
+                    1 -> HyperBlue.copy(alpha = 0.25f)
+                    2 -> HyperBlue.copy(alpha = 0.45f)
+                    3 -> HyperBlue.copy(alpha = 0.70f)
+                    else -> HyperBlue
+                }
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(color),
+                )
+            }
+            Text(
+                text = "多",
+                fontSize = 10.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.weight(1f))
+            if (currentWeek != null) {
+                Text(
+                    text = "本周 ${ListeningStats.formatDuration(currentWeek.totalListenedMs)} · 完整 ${currentWeek.playCount} 次",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+private fun heatLevel(listenedMs: Long, maxMs: Long): Int {
+    if (listenedMs <= 0L) return 0
+    if (maxMs <= 0L) return 1
+    val ratio = listenedMs.toFloat() / maxMs.toFloat()
+    return when {
+        ratio >= 0.75f -> 4
+        ratio >= 0.5f -> 3
+        ratio >= 0.25f -> 2
+        else -> 1
+    }
+}
+
+@Composable
+private fun PeriodStatsCard(
+    stats: ListeningPeriodStats,
+    selectedPeriod: ListeningStatPeriod,
+    onSelectPeriod: (ListeningStatPeriod) -> Unit,
+    tvMode: Boolean,
+) {
+    val shape = RoundedCornerShape(20.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface, shape)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            text = "听歌统计",
+            fontSize = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        HyperSegmentedControl(
+            options = listOf(
+                "本周" to ListeningStatPeriod.WEEK,
+                "本月" to ListeningStatPeriod.MONTH,
+                "本年" to ListeningStatPeriod.YEAR,
+            ),
+            selected = selectedPeriod,
+            onSelect = { onSelectPeriod(it as ListeningStatPeriod) },
+            tvFocus = tvMode,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            HistoryStatTile(
+                label = "听歌时长",
+                value = ListeningStats.formatDuration(stats.totalListenedMs),
+                modifier = Modifier.weight(1f),
+            )
+            HistoryStatTile(
+                label = "完整播放",
+                value = "${stats.qualifyingPlayCount} 次",
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Text(
+            text = "统计区间 ${stats.startDate} 至 ${stats.endDate} · 播放次数按完整时长的 95% 计入",
+            fontSize = 11.5.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = "偏好歌曲",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (stats.preferredSongs.isEmpty()) {
+            Text(
+                text = "该周期暂无听完 95% 的歌曲",
+                fontSize = 12.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            stats.preferredSongs.forEachIndexed { index, item ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "${index + 1}",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = HyperBlue,
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = item.song.name,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = item.song.artist.ifBlank { "未知歌手" },
+                            fontSize = 11.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "${item.playCount} 次 · ${ListeningStats.formatDuration(item.listenedMs)}",
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HistoryStatTile(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Text(
+            text = label,
+            fontSize = 11.5.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = value,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
         )
     }
 }

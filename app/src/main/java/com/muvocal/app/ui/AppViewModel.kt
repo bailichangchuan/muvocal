@@ -768,9 +768,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _state.update { it.copy(playlistMutationBusy = true) }
             try {
-                withContext(Dispatchers.IO) { repository.createPlaylist(clean) }
-                _state.update { it.copy(infoMessage = "已新建歌单「$clean」") }
-                loadLibrary()
+                val created = withContext(Dispatchers.IO) { repository.createPlaylist(clean) }
+                _state.update { st ->
+                    val nextPlaylists = if (created != null && st.playlists.none { it.id == created.id }) {
+                        st.playlists + created
+                    } else {
+                        st.playlists
+                    }
+                    st.copy(playlists = nextPlaylists, infoMessage = "已新建歌单「$clean」")
+                }
+                if (created == null) loadLibrary()
             } catch (e: Exception) {
                 if (e is SessionExpiredException) PlaybackCoordinator.markSessionExpired(context, e.message.orEmpty())
                 _state.update { it.copy(infoMessage = e.message ?: "新建歌单失败") }
@@ -791,8 +798,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             _state.update { it.copy(playlistMutationBusy = true) }
             try {
                 withContext(Dispatchers.IO) { repository.addSongsToPlaylist(listId, songs) }
-                _state.update { it.copy(infoMessage = "已将 ${songs.size} 首歌曲加入「${playlist.name}」") }
-                loadLibrary()
+                val addedCount = songs.count { it.hash.isNotBlank() && !it.isLocal }
+                _state.update { st ->
+                    st.copy(
+                        playlists = st.playlists.map { p ->
+                            if (p.id == playlist.id) p.copy(songCount = p.songCount + addedCount) else p
+                        },
+                        infoMessage = "已将 $addedCount 首歌曲加入「${playlist.name}」",
+                    )
+                }
             } catch (e: Exception) {
                 if (e is SessionExpiredException) PlaybackCoordinator.markSessionExpired(context, e.message.orEmpty())
                 _state.update { it.copy(infoMessage = e.message ?: "加入歌单失败") }

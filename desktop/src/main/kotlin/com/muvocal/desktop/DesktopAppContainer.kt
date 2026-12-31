@@ -5,6 +5,7 @@ import com.muvocal.app.data.AudioCacheManager
 import com.muvocal.app.data.ExternalStorageDir
 import com.muvocal.app.data.KugouRepository
 import com.muvocal.app.data.KugouSession
+import com.muvocal.app.data.ListeningHistoryStore
 import com.muvocal.desktop.data.DesktopLocalMusicScanner
 import com.muvocal.desktop.data.DesktopPaths
 import com.muvocal.desktop.data.DpapiTokenCipher
@@ -34,6 +35,8 @@ object DesktopAppContainer {
     lateinit var engine: DesktopAudioEngine
         private set
     lateinit var recentStore: JsonKeyValueStore
+        private set
+    lateinit var listeningHistory: ListeningHistoryStore
         private set
     lateinit var controller: DesktopPlaybackController
         private set
@@ -66,6 +69,9 @@ object DesktopAppContainer {
         localScanner = DesktopLocalMusicScanner { parseFolders(settings.localMusicFolders) }
         engine = DesktopAudioEngine()
         recentStore = JsonKeyValueStore(DesktopPaths.recentFile)
+        listeningHistory = ListeningHistoryStore(
+            JsonKeyValueStore(DesktopPaths.listeningHistoryFile),
+        )
         controller = DesktopPlaybackController(
             repository = repository,
             cacheManager = cacheManager,
@@ -73,6 +79,7 @@ object DesktopAppContainer {
             engine = engine,
             settings = settings,
             scope = backgroundScope,
+            listeningHistory = listeningHistory,
         )
         PlaybackCoordinator.init(settings, controller, recentStore)
     }

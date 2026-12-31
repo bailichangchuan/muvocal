@@ -310,6 +310,7 @@ internal fun MusicWallpaperScene(
                     currentIndex = playback.currentLineIndex,
                     positionState = positionState,
                     lyricOffsetMs = playback.lyricOffsetMs,
+                    accentColor = accentColor,
                     fontSize = 32.sp,
                     modifier = Modifier.fillMaxWidth(0.94f),
                 )
@@ -734,7 +735,7 @@ internal fun ktvSlotIndices(currentIndex: Int, lineCount: Int): Pair<Int, Int> {
  * 音乐壁纸专属卡拉 OK 双行交错字幕（无背景底块）：
  * - 第一行靠屏幕左端展示，第二行靠屏幕右端展示。
  * - 左侧播放完成后进入右侧：右侧当前句保持不切换，左侧替换为右侧歌词的下一句；进入左侧时同理右侧替换为左侧的下一句。
- * - 每行按各自时间戳与播放进度逐字从左到右依次高亮（未唱白色黑边 → 唱到鲜绿黑边）。
+ * - 每行按各自时间戳与播放进度逐字从左到右依次高亮（未唱白色黑边 → 唱到主题色黑边）。
  */
 @Composable
 internal fun WallpaperAlternatingKtvSubtitle(
@@ -742,6 +743,7 @@ internal fun WallpaperAlternatingKtvSubtitle(
     currentIndex: Int,
     positionState: State<Long>,
     lyricOffsetMs: Long,
+    accentColor: Color,
     modifier: Modifier = Modifier,
     fontSize: TextUnit = 32.sp,
 ) {
@@ -762,6 +764,7 @@ internal fun WallpaperAlternatingKtvSubtitle(
                 nextLineStartMs = if (leftIdx >= 0) lines.getOrNull(leftIdx + 1)?.startMs else null,
                 smoothPositionState = smoothPosition,
                 lyricOffsetMs = lyricOffsetMs,
+                accentColor = accentColor,
                 fontSize = fontSize,
                 textAlign = TextAlign.Left,
                 modifier = Modifier.fillMaxWidth(),
@@ -778,6 +781,7 @@ internal fun WallpaperAlternatingKtvSubtitle(
                 nextLineStartMs = if (rightIdx >= 0) lines.getOrNull(rightIdx + 1)?.startMs else null,
                 smoothPositionState = smoothPosition,
                 lyricOffsetMs = lyricOffsetMs,
+                accentColor = accentColor,
                 fontSize = fontSize,
                 textAlign = TextAlign.Right,
                 modifier = Modifier.fillMaxWidth(),
@@ -792,6 +796,7 @@ private fun OutlinedKtvLineText(
     nextLineStartMs: Long?,
     smoothPositionState: State<Long>,
     lyricOffsetMs: Long,
+    accentColor: Color,
     fontSize: TextUnit,
     textAlign: TextAlign,
     modifier: Modifier = Modifier,
@@ -807,7 +812,7 @@ private fun OutlinedKtvLineText(
     val effectiveEndMs = (nextLineStartMs ?: lineEndMs).let { end ->
         if (end > lineStartMs) end else lineEndMs
     }.coerceAtLeast(lineStartMs + 600L)
-    val sungColor = Color(0xFF52C234)
+    val sungColor = accentColor
     val pendingColor = Color.White
     val text: AnnotatedString = remember(
         lineText,
@@ -815,6 +820,7 @@ private fun OutlinedKtvLineText(
         lineStartMs,
         effectiveEndMs,
         lyricPosition,
+        sungColor,
     ) {
         buildKtvWipeAnnotatedString(
             lineText = lineText,

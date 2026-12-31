@@ -60,6 +60,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusEvent
@@ -899,7 +900,7 @@ private fun WholeLyricsWindow(
     content: @Composable (index: Int, line: LyricLine, active: Boolean) -> Unit,
 ) {
     if (lines.isEmpty()) return
-    SubcomposeLayout(modifier = modifier) { constraints ->
+    SubcomposeLayout(modifier = modifier.clipToBounds()) { constraints ->
         val maxW = constraints.maxWidth
         val maxH = constraints.maxHeight
         val gapPx = spacing.roundToPx()
@@ -945,17 +946,25 @@ private fun WholeLyricsWindow(
             count++
         }
 
-        val ordered = ArrayList<Placeable>(count)
+        val aboveHeightPx = above.sumOf { it.height } + gapPx * above.size
+        val layoutHeight = maxH
+        // 当前播放句中心锚定在歌词区域顶端向下 1/3 处；上方超出部分允许负偏移并由 clipToBounds 裁剪
+        val topY = layoutHeight / 3 - aboveHeightPx - activeMeasured.height / 2
+
+        val ordered = ArrayList<Placeable>()
         for (i in above.size - 1 downTo 0) ordered.add(above[i])
         ordered.add(activeMeasured)
         ordered.addAll(below)
-
-        val itemsTotalHeight = ordered.sumOf { it.height }
-        val totalHeight = itemsTotalHeight + gapPx * (ordered.size - 1).coerceAtLeast(0)
-        val layoutHeight = if (constraints.hasBoundedHeight) maxH else totalHeight
-        val aboveHeightPx = above.sumOf { it.height } + gapPx * above.size
-        var topY = layoutHeight / 2 - (aboveHeightPx + activeMeasured.height / 2)
-        topY = topY.coerceIn(0, (layoutHeight - totalHeight).coerceAtLeast(0))
+        var endY = topY + ordered.sumOf { it.height } + gapPx * (ordered.size - 1).coerceAtLeast(0)
+        // 上方负偏移后若底部出现空缺，继续向下补足歌词行直至铺满底部
+        var extraCount = 0
+        while (endY < layoutHeight && nextBelow <= lines.lastIndex && extraCount < 40) {
+            val nextM = measureAt(nextBelow)
+            nextBelow++
+            extraCount++
+            ordered.add(nextM)
+            endY += nextM.height + gapPx
+        }
 
         layout(maxW, layoutHeight) {
             var y = topY

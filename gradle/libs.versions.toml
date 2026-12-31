@@ -17,6 +17,7 @@ jlayer = "1.0.1.4"
 mp3spi = "1.9.5.4"
 tritonusShare = "0.3.7-2"
 jflac = "1.5.2"
+zxing = "3.5.3"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -48,6 +49,7 @@ jlayer = { group = "com.googlecode.soundlibs", name = "jlayer", version.ref = "j
 mp3spi = { group = "com.googlecode.soundlibs", name = "mp3spi", version.ref = "mp3spi" }
 tritonus-share = { group = "com.googlecode.soundlibs", name = "tritonus-share", version.ref = "tritonusShare" }
 jflac-codec = { group = "org.jflac", name = "jflac-codec", version.ref = "jflac" }
+zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

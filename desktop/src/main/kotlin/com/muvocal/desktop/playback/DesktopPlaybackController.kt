@@ -7,6 +7,8 @@ import com.muvocal.app.data.CachePolicy
 import com.muvocal.app.data.CachedAudioItem
 import com.muvocal.app.data.KugouException
 import com.muvocal.app.data.KugouRepository
+import com.muvocal.app.data.ListeningHistoryStore
+import com.muvocal.app.data.ListeningTracker
 import com.muvocal.app.data.MvLog
 import com.muvocal.app.data.ResolvedAudio
 import com.muvocal.app.data.SessionExpiredException
@@ -45,7 +47,11 @@ class DesktopPlaybackController(
     private val engine: DesktopAudioEngine,
     private val settings: AppSettings,
     private val scope: CoroutineScope,
+    private val listeningHistory: ListeningHistoryStore? = null,
 ) : DesktopPlaybackBackend {
+
+    private val listeningTracker: ListeningTracker? = listeningHistory?.let { ListeningTracker(it) }
+    private var lastTickerWasPlaying = false
 
     private val http = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -168,6 +174,7 @@ class DesktopPlaybackController(
     private fun startPlayback(index: Int) {
         urlRefreshRetries = 0
         triedUrlsForCurrent.clear()
+        queue.getOrNull(index)?.let { listeningTracker?.onSongStarted(it, it.durationMs) }
         startPlaybackInternal(index, forceNetwork = false)
     }
 
@@ -495,6 +502,8 @@ class DesktopPlaybackController(
     }
 
     private fun stopPlayback() {
+        listeningTracker?.finish()
+        lastTickerWasPlaying = false
         sessionToken++
         loadJob?.cancel()
         engine.stop()
@@ -544,10 +553,14 @@ class DesktopPlaybackController(
                 song.durationMs > 0L -> song.durationMs
                 else -> state.durationMs
             }
+            val playing = if (engineActive) engine.isPlaying.value else false
+            listeningTracker?.onPlaybackPosition(position, duration, playing)
+            if (lastTickerWasPlaying && !playing) listeningTracker?.flush()
+            lastTickerWasPlaying = playing
             PlaybackCoordinator.update {
                 it.copy(
                     currentSong = song,
-                    isPlaying = if (engineActive) engine.isPlaying.value else false,
+                    isPlaying = playing,
                     positionMs = position,
                     durationMs = duration,
                     currentLine = lineText,

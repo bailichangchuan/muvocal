@@ -18,5 +18,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "MuVocal"
 include(":app")
+include(":tv")
 include(":shared")
 include(":desktop")

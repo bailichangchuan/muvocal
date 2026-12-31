@@ -129,6 +129,33 @@ class UpdateCheckerTest {
     }
 
     @Test
+    fun tvPlatformPicksTvAssetFromSharedAndroidTag() {
+        val body = """
+            [
+              {
+                "tag_name": "android-v0.9.1",
+                "name": "MuVocal Android v0.9.1",
+                "html_url": "https://github.com/bailichangchuan/muvocal/releases/tag/android-v0.9.1",
+                "prerelease": false,
+                "draft": false,
+                "body": "notes",
+                "assets": [
+                  {"name": "MuVocal-android-0.9.1.apk", "browser_download_url": "https://example.com/android.apk"},
+                  {"name": "MuVocal-tv-0.9.1.apk", "browser_download_url": "https://example.com/tv.apk"}
+                ]
+              }
+            ]
+        """.trimIndent()
+
+        val tvResult = UpdateChecker(UpdatePlatform.TV).parseResult(body, "0.9.0")
+        val tvInfo = (tvResult as UpdateCheckResult.Available).info
+        assertEquals("https://example.com/tv.apk", tvInfo.downloadUrl)
+
+        val phoneInfo = (androidChecker.parseResult(body, "0.9.0") as UpdateCheckResult.Available).info
+        assertEquals("https://example.com/android.apk", phoneInfo.downloadUrl)
+    }
+
+    @Test
     fun parseHandlesEmptyAndInvalidJson() {
         assertEquals(UpdateCheckResult.UpToDate(null), androidChecker.parseResult("[]", "0.7.0"))
         assertTrue(androidChecker.parseResult("not json", "0.7.0") is UpdateCheckResult.Failed)

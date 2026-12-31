@@ -30,6 +30,7 @@ import com.muvocal.app.R
 import com.muvocal.app.data.AppSettings
 import com.muvocal.app.data.AudioUrlVerifier
 import com.muvocal.app.data.CachedAudioItem
+import com.muvocal.app.data.ListeningTracker
 import com.muvocal.app.data.ResolvedAudio
 import com.muvocal.app.data.SessionExpiredException
 import com.muvocal.app.data.Song
@@ -58,6 +59,8 @@ class PlaybackService : MediaSessionService() {
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private var tickerJob: Job? = null
     private val serviceSettings by lazy { AppSettings(applicationContext) }
+    private val listeningTracker by lazy { ListeningTracker(AppContainer.listeningHistory) }
+    private var lastTickerWasPlaying = false
 
     private var queue: List<Song> = emptyList()
     private var currentIndex: Int = -1
@@ -340,6 +343,7 @@ class PlaybackService : MediaSessionService() {
     private fun startPlayback(index: Int) {
         urlRefreshRetries = 0
         triedUrlsForCurrent.clear()
+        queue.getOrNull(index)?.let { listeningTracker.onSongStarted(it, it.durationMs) }
         startPlaybackInternal(index, fromRecovery = false, forceNetwork = false)
     }
 
@@ -668,6 +672,8 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun stopPlayback() {
+        listeningTracker.finish()
+        lastTickerWasPlaying = false
         loadJob?.cancel()
         queuePlayer?.setDynamicMetadata(null)
         exoPlayer?.pause()
@@ -731,10 +737,14 @@ class PlaybackService : MediaSessionService() {
                     song.durationMs > 0 -> song.durationMs
                     else -> 0L
                 }
+                val playing = player.isPlaying
+                listeningTracker.onPlaybackPosition(position, duration, playing)
+                if (lastTickerWasPlaying && !playing) listeningTracker.flush()
+                lastTickerWasPlaying = playing
                 PlaybackCoordinator.update {
                     it.copy(
                         currentSong = song,
-                        isPlaying = player.isPlaying,
+                        isPlaying = playing,
                         positionMs = position,
                         durationMs = duration,
                         currentLine = lineText,
@@ -815,6 +825,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        listeningTracker.finish()
         tickerJob?.cancel()
         loadJob?.cancel()
         floatingOverlay?.hide()

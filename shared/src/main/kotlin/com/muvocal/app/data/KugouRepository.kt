@@ -501,7 +501,7 @@ class KugouRepository(
     }
 
     /** 新建自建歌单（cloudlist /v5/add_list）。 */
-    suspend fun createPlaylist(name: String, isPrivate: Boolean = false): Boolean {
+    suspend fun createPlaylist(name: String, isPrivate: Boolean = false): Playlist? {
         if (!session.isLoggedIn) throw KugouException("尚未登录")
         ensureDfid()
         val cleanName = name.trim().take(40)
@@ -525,9 +525,9 @@ class KugouRepository(
             "https://gateway.kugou.com/cloudlist.service/v5/add_list",
             params,
             body,
-            headers = mapOf("x-router" to "cloudlist.service.kugou.com"),
         )
-        return checkCloudlistResult(json, "新建歌单")
+        checkCloudlistResult(json, "新建歌单")
+        return json.optJSONObject("data")?.optJSONObject("info")?.let { parsePlaylist(it) }
     }
 
     /** 向歌单添加一首或多首歌曲（cloudlist /v6/add_song）。 */
@@ -570,7 +570,6 @@ class KugouRepository(
             "https://gateway.kugou.com/cloudlist.service/v6/add_song",
             params,
             body,
-            headers = mapOf("x-router" to "cloudlist.service.kugou.com"),
         )
         return checkCloudlistResult(json, "添加歌曲")
     }
@@ -594,7 +593,7 @@ class KugouRepository(
             put("list_ver", 0)
         }
         val json = postJson(
-            "https://cloudlist.service.kugou.com/v4/delete_songs",
+            "https://gateway.kugou.com/v4/delete_songs",
             params,
             body,
             headers = mapOf("x-router" to "cloudlist.service.kugou.com"),

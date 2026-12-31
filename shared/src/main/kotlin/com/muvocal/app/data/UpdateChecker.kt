@@ -14,6 +14,9 @@ import java.util.concurrent.TimeUnit
  */
 enum class UpdatePlatform(val tagPrefix: String, val assetPrefix: String) {
     ANDROID("android-v", "MuVocal-android"),
+
+    /** 电视精简版：与 Android 共用版本 tag，安装包以 MuVocal-tv 区分。 */
+    TV("android-v", "MuVocal-tv"),
     WINDOWS("windows-v", "MuVocal-windows"),
 }
 

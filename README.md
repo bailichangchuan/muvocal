@@ -41,6 +41,7 @@ MuVocal 是一款本地优先的音乐播放器，同时支持接入酷狗账号
 ```
 MuVocal/
 ├── app/            # Android 应用（Jetpack Compose + Media3）
+├── tv/             # Android TV 精简版（独立包名 com.muvocal.tv，含网页遥控器）
 ├── shared/         # 跨平台核心：酷狗接口、歌词解析、缓存、设置模型
 ├── desktop/        # Windows 桌面端（Compose Multiplatform）
 ├── assets/         # 品牌图标等静态资源
@@ -63,7 +64,8 @@ MuVocal/
 
 安装包见 [Releases](../../releases) 页面：
 
-- **Android**：`MuVocal-android-*.apk`，支持 Android 11（API 30）及以上
+- **Android**：`MuVocal-android-*.apk`（Release 精简包，开启混淆与资源压缩，体积约 5MB），支持 Android 11（API 30）及以上
+- **Android TV**：`MuVocal-tv-*.apk`（电视端精简版，独立包名 `com.muvocal.tv`，内置网页遥控器）
 - **Windows**：`MuVocal-windows-*-setup.exe`，双击安装即可，支持安装时选择目录，支持应用内卸载
 
 > Windows 安装包未做代码签名，SmartScreen 可能提示「未知发布者」，选择「仍要运行」即可。静默安装参数为 `/quiet`。
@@ -76,7 +78,8 @@ MuVocal/
 
 | 平台 | Release tag | 安装包命名 | 本地版本号来源 |
 | --- | --- | --- | --- |
-| Android | `android-vX.Y.Z`（如 `android-v0.8.0`） | `MuVocal-android-X.Y.Z.apk` | `app/build.gradle.kts` 的 `versionCode` / `versionName` |
+| Android | `android-vX.Y.Z`（如 `android-v0.9.1`） | `MuVocal-android-X.Y.Z.apk` | `app/build.gradle.kts` 的 `versionCode` / `versionName` |
+| Android TV | `android-vX.Y.Z`（与 Android 共用 tag） | `MuVocal-tv-X.Y.Z.apk` | `tv/build.gradle.kts` 的 `versionCode` / `versionName` |
 | Windows | `windows-vX.Y.Z`（如 `windows-v1.1.0`） | `MuVocal-windows-X.Y.Z-setup.exe` | `desktop/build.gradle.kts` 的 `packageVersion` 与 `DesktopAppInfo.VERSION` |
 
 ### 应用内检测逻辑
@@ -88,8 +91,8 @@ MuVocal/
 
 ### 发布新版本流程
 
-1. 修改版本号：Android 更新 `app/build.gradle.kts` 的 `versionCode` / `versionName`；Windows 同步更新 `desktop/build.gradle.kts` 的 `packageVersion` 与 `desktop/.../DesktopAppInfo.kt`
-2. 构建安装包：`./gradlew :app:assembleDebug` 与 `./gradlew :desktop:packageExe`
+1. 修改版本号：Android 更新 `app/build.gradle.kts` 的 `versionCode` / `versionName`；TV 精简版同步更新 `tv/build.gradle.kts`；Windows 同步更新 `desktop/build.gradle.kts` 的 `packageVersion` 与 `desktop/.../DesktopAppInfo.kt`
+2. 构建安装包：`./gradlew :app:assembleRelease`、`./gradlew :tv:assembleRelease`（产物为 unsigned，需用 `apksigner` 签名）与 `./gradlew :desktop:packageExe`；Android 端发布统一使用 Release 精简包，不再使用 Debug 包体
 3. 在 GitHub 创建 Release，tag 使用上表前缀格式，上传对应命名的安装包即可；应用端会在下一次检查时感知到新版本
 
 ## 从源码构建
@@ -122,8 +125,14 @@ muvocal.kugou.lite_rsa_public_key=
 # 运行全部单元测试
 ./gradlew :shared:test :desktop:test :app:testDebugUnitTest
 
-# 构建 Android Debug APK
-./gradlew :app:assembleDebug
+# 构建 Android / TV 精简包（Release，开启混淆与资源压缩）
+./gradlew :app:assembleRelease
+./gradlew :tv:assembleRelease
+
+# 对 unsigned 安装包签名（示例使用本机 debug 密钥，也可替换为自有密钥）
+apksigner sign --ks ~/.android/debug.keystore --ks-pass pass:android --key-pass pass:android \
+  --ks-key-alias androiddebugkey --out MuVocal-android-0.9.1.apk \
+  app/build/outputs/apk/release/app-release-unsigned.apk
 
 # 构建 Windows 可执行程序 / EXE 安装包
 ./gradlew :desktop:createDistributable
